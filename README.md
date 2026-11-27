@@ -2,15 +2,17 @@
 
 EggGrade IoT is the current product name. Open `Start EggGrade IoT.cmd` for the school box, or run `scripts/Start-EggGrade.ps1 -Supervise` from the source checkout. The current web address is <https://egggradeiot.vercel.app>.
 
-The apps display **Day 16 / Day 18 / Reject**. Reject is the requested name for the current model's Unfertilized source category; existing API/history labels remain readable. Its 3,719-image dataset preserves all 1,620 camera age views and excludes R1/R2/R3 plus historical Reject examples. No confirmed physical Unfertilized egg is available for a camera check. See [the source model and dataset](docs/UNFERTILIZED_MODEL_2026-10-19.md).
+The active three-view scanner uses `emeet-corrected-reject-9750-20261127` to return **Day 16, Day 18, Reject or recapture**. Training used 2,400 Day 16 photos, 2,400 Day 18 photos and 9,750 corrected Reject photos. On 40 recorded scans of four held-out age eggs it returned 32 correct grades, zero wrong grades and eight recaptures. Accuracy on unseen Reject eggs remains unmeasured. [Model report and system diagrams](apps/web/public/assets/study-20261127/EggGrade-Model-Report.pdf) · [All 13 performance graphs and three diagrams](apps/web/public/assets/study-20261127/EggGrade-Graphs-and-Diagrams.zip).
 
-Start with the [easy technical-defense PDF](docs/reports/20261019/EggGrade-IoT-Defense-Guide.pdf): short spoken answers, visible metrics, confusion matrices, actual epoch graphs and evidence limits. The [latest comparison and public aggregate evidence](docs/reports/20261019/README.md) explain why `unfertilized-trial-20261019` remains active after 236 development configurations. All 1,590 requested new views are included and grouped by physical egg. No candidate meets the complete accuracy, per-class and coverage requirements.
+For a fresh Windows installation using the EMEET webcam, assemble the active model with `python scripts/assemble_render_model.py`, build the dashboard, and run `scripts/Initialize-Serving.ps1 -Webcam` with the serving environment installed. Open `Start EggGrade IoT.cmd`, sign in on this PC, and select **Connect EMEET / webcam**.
 
-An earlier image fine-tuning experiment completed **11 epochs**, selecting **epoch 6**. Historical raw accuracy improved to 85.21%, but accepted Day 18 errors increased, so it was not activated. The [earlier epoch report](docs/EPOCH_RETRAINING_2026-10-19.md) is separate from the newer CPU MLP experiment shown in the defense guide. Neither experiment's curves describe the current logistic classifier.
+The October study used 3,719 images, including 1,620 camera age views. Its panel guide records the 236 configurations examined for that release. [October model and dataset](docs/UNFERTILIZED_MODEL_2026-10-19.md) · [Historical technical-defense PDF](docs/reports/20261019/EggGrade-IoT-Defense-Guide.pdf) · [October comparison and aggregate evidence](docs/reports/20261019/README.md).
 
-The active model's earlier locked test of 649 reserved images measured 84.75% raw accuracy, 95.27% accepted accuracy at 68.41% coverage, and 65.18% correct over all images. Those images now serve as a historical regression set. Repeated camera views represent ten test eggs; this is not a live Unfertilized test or a 99% field claim. The active model's local panel report is `output/pdf/EggGrade-IoT-Unfertilized-Training-Results-20261019.pdf`, with matrices and evidence in `output/model-results/EggGrade-IoT-Unfertilized-Results-20261019.zip`.
+An earlier image fine-tuning experiment completed **11 epochs**, selecting **epoch 6**. Historical raw accuracy improved to 85.21%, but accepted Day 18 errors increased, so it was not activated. The [earlier epoch report](docs/EPOCH_RETRAINING_2026-10-19.md) describes that experiment.
 
-The earlier Reject retraining and live check remain documented in `docs/REJECT_CAMERA_COLLECTION_20261019.md`. Its original downloadable report is `output/pdf/EggGrade-IoT-Training-Results-20261019.pdf`; that report describes the earlier Reject experiment, not the current Unfertilized head.
+The October model's locked test of 649 reserved images measured 84.75% raw accuracy, 95.27% accepted accuracy at 68.41% coverage, and 65.18% correct over all images. Those images now serve as a historical regression set. The corresponding local report is `output/pdf/EggGrade-IoT-Unfertilized-Training-Results-20261019.pdf`, with matrices and evidence in `output/model-results/EggGrade-IoT-Unfertilized-Results-20261019.zip`.
+
+The earlier Reject retraining and live check remain documented in `docs/REJECT_CAMERA_COLLECTION_20261019.md`. Its original report is `output/pdf/EggGrade-IoT-Training-Results-20261019.pdf`.
 
 Deploy the **website and AI on Vercel**, with the account, sessions, prediction
 history, camera state and private images in Supabase. See
@@ -21,7 +23,7 @@ The USB laptop sends signed frames; any signed-in laptop or phone can view resul
 This repository implements a single-egg, three-view camera workflow and a separate eight-view research simulator. It contains a runnable local API, a bilingual React dashboard, ESP32-S3 firmware and hardware interfaces, a Flutter Android workspace, ML grouping and leakage-audit tools, and Supabase schema/RLS definitions.
 
 The GitHub checkout includes source code, documentation, test fixtures, and the
-current model release. Its model is stored in five chunks; the Vercel and Docker
+current model release. The Vercel and Docker
 builds reconstruct it and verify its SHA-256. Import the repository root into
 Vercel with the **FastAPI** preset and the commands in `vercel.json`.
 The [Render guide](docs/RENDER_FREE_SETUP.md) remains an alternative deployment.
@@ -53,8 +55,8 @@ grading and physical actuation remain disabled pending the candler and real-egg 
 
 ### Retained model files
 
-The 2026-10-16 cleanup keeps `selective-v2` as the only fitted classifier, with its
-active release at `deployment/releases/automatic-recapture-20260912`. Earlier
+The 2026-10-16 cleanup kept `selective-v2` as the only fitted classifier at that time, with its
+release at `deployment/releases/automatic-recapture-20260912`. Earlier
 classifier weights, candidate heads, obsolete packages, extracted package-test
 copies, and generated Android build files were removed at the owner's request.
 Historical reports and metrics remain as evidence; their old model-download and

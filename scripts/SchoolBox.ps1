@@ -16,7 +16,12 @@ function Test-TaskProcess($Process, $Kind) {
         return $Process.Name -eq 'powershell.exe' -and $Process.CommandLine.Contains((Join-Path $PSScriptRoot 'Start-Balut.ps1'))
     }
     if ($Kind -eq 'tunnel') { return $Process.ExecutablePath -eq $taskCloudExe }
-    if ($Process.ExecutablePath -ne $taskPython) { return $false }
+    if ($Process.ExecutablePath -ne $taskPython) {
+        # A Windows venv launches its base interpreter as a child process.
+        if ($Process.Name -ne 'python.exe') { return $false }
+        $taskParent = Get-CimInstance Win32_Process -Filter ('ProcessId = ' + $Process.ParentProcessId)
+        if (-not $taskParent -or $taskParent.ExecutablePath -ne $taskPython) { return $false }
+    }
     if ($Kind -eq 'bridge') { return $Process.CommandLine.Contains($taskBridgePath) -and $Process.CommandLine.Contains('--loopback') }
     if ($Kind -eq 'gateway') { return $Process.CommandLine.Contains('-m balut_api.cloud_gateway') }
     return $Process.CommandLine.Contains('-m balut_api.service_runner') -and $Process.CommandLine.Contains($taskProfilePath)
@@ -60,7 +65,7 @@ function Start-TaskLocal {
     $taskProfile = Get-Content -LiteralPath $taskProfilePath -Raw | ConvertFrom-Json
     if ($taskProfile.port -ne 8765 -or $taskProfile.https_origin) { throw 'Use a fresh school kit with its loopback profile.' }
     $taskNewService = -not (Get-TaskListener 8765 'service')
-    $taskNewCamera = -not (Get-TaskListener 8767 'bridge')
+    $taskNewCamera = -not $taskProfile.local_browser_webcam -and -not (Get-TaskListener 8767 'bridge')
     $taskOldPath = $env:PYTHONPATH
     try {
         $env:PYTHONPATH = Join-Path $taskRoot 'apps\edge_api'
@@ -77,7 +82,7 @@ function Start-TaskLocal {
     if (-not (Get-TaskListener 8765 'service')) { throw 'The local service stopped.' }
     $taskHeaders = @{ Authorization = 'Bearer ' + $taskProfile.local_admin_token; 'X-Balut-Origin' = 'local' }
     $taskStatus = Invoke-RestMethod 'http://127.0.0.1:8765/api/v1/box/status' -Headers $taskHeaders -TimeoutSec 15
-    if ($taskNewService -or $taskNewCamera -or $taskStatus.cameraUrl -ne 'http://127.0.0.1:8767') {
+    if (-not $taskProfile.local_browser_webcam -and ($taskNewService -or $taskNewCamera -or $taskStatus.cameraUrl -ne 'http://127.0.0.1:8767')) {
         $taskStatus = Invoke-RestMethod 'http://127.0.0.1:8765/api/v1/box/connect' -Method Post -Headers $taskHeaders `
             -ContentType 'application/json' -Body '{"cameraUrl":"http://127.0.0.1:8767"}' -TimeoutSec 40
     }

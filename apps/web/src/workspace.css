@@ -126,6 +126,7 @@
 .prediction-details summary { padding-block: 12px; }
 .prediction-details p { overflow-wrap: anywhere; margin-block: 8px; }
 .workspace-footer { margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--rule); color: var(--muted); font-size: .8125rem; line-height: 1.6; }
+.workspace-footer nav { display: flex; flex-wrap: wrap; gap: 6px 18px; }
 .history-list { border-top: 1px solid var(--ink); }
 .history-record { border-bottom: 1px solid var(--rule); }
 .history-record summary { display: flex; align-items: center; gap: 17px; min-height: 78px; padding: 14px 12px; list-style: none; }

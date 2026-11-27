@@ -27,6 +27,7 @@ def main():
                        "BALUT_DATABASE_PATH": profile["database_path"], "BALUT_EVIDENCE_PATH": profile["evidence_path"],
                        "BALUT_MODEL_REGISTRY": profile["model_registry_path"], "BALUT_MODEL_REGISTRY_SHA256": profile["model_registry_sha256"],
                        "BALUT_WEB_DIST": profile["web_dist_path"], "BALUT_LOCAL_ADMIN_TOKEN": profile["local_admin_token"],
+                       "BALUT_LOCAL_BROWSER_WEBCAM": "true" if profile.get("local_browser_webcam") else "false",
                        "BALUT_DEVICE_SHARED_SECRET": profile["device_shared_secret"],
                        "BALUT_HTTPS_ORIGIN": profile.get("https_origin", "")})
     host, tls = "127.0.0.1", {}

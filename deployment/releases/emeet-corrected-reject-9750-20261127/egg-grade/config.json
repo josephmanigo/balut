@@ -1,0 +1,27 @@
+{
+  "status": "EXPLORATORY_FROZEN_FEATURE_CLASSIFIER",
+  "task": "THREE_CLASS_EGG_APPEARANCE",
+  "architecture": "efficient / consistent-ridge and binary Reject head",
+  "class_order": [
+    "DAY_16",
+    "DAY_18",
+    "REJECT"
+  ],
+  "selective_inference": true,
+  "operational_use_authorized": false,
+  "experimental": true,
+  "display_name": "EggGrade corrected Reject 9750",
+  "input_size": 224,
+  "normalization_mean": [
+    0.485,
+    0.456,
+    0.406
+  ],
+  "normalization_std": [
+    0.229,
+    0.224,
+    0.225
+  ],
+  "gate_policy_sha256": "031650b6e711e60bf4580eb400cdc64d7dd03d0205d034b1806a9d4829cc3ace",
+  "references_sha256": "7ef4394c60fe0362520faae1de4a12b9ee5b80ef514e6b0fd079dab0331068c8"
+}

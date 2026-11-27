@@ -20,6 +20,29 @@ from test_supabase_store import provider, URL, SECRET
 
 SESSION = "12345678-1234-4234-8234-123456789012"
 
+def test_local_browser_webcam_replays_frames_after_restart_and_leases_state(tmp_path, monkeypatch):
+    from balut_api.local_webcam import LocalWebcamBox
+    from test_production import operator_headers
+
+    settings = settings_for(tmp_path, local_browser_webcam=True)
+    now = [time.time()]
+    monkeypatch.setattr("balut_api.local_webcam.time.time", lambda: now[0])
+    headers = {**operator_headers("webcam-" + SESSION + "-1"), "X-Balut-Camera-Session": SESSION}
+    body = lit_holder_frame()
+    with TestClient(create_app(settings), base_url="http://127.0.0.1") as client:
+        assert client.post("/api/v1/box/frame", content=body, headers=headers).json()["accepted"]
+        worker = client.app.state.box
+        assert isinstance(worker, LocalWebcamBox)
+        snapshot = worker.claim_snapshot("first")
+        assert snapshot["config"]["cameraKind"] == "webcam" and worker.claim_snapshot("next") is None
+        now[0] += 121
+        assert worker.claim_snapshot("next") == snapshot
+        assert not worker.save_snapshot("first", {}, True)
+        assert worker.save_snapshot("next", snapshot, True)
+    with TestClient(create_app(settings), base_url="http://127.0.0.1") as restarted:
+        assert restarted.post("/api/v1/box/frame", content=body, headers=headers).json()["repeated"]
+        assert restarted.get("/api/v1/box/status?preview=false", headers=headers).json()["preview"] is None
+
 
 def lit_holder_frame(occupied=False, angle=0):
     image = Image.new("RGB", (640, 480), (28, 23, 23))

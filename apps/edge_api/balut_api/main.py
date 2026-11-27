@@ -96,11 +96,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return persist_prediction(models.analysis_model_id, body, owner or "automatic-box", key, "iot_box")
 
     box = AutomaticBox(database, evidence_store, predict_box)
+    local_webcam = resolved_settings.local_browser_webcam and not resolved_settings.cloud_origin
+    browser_uploads = resolved_settings.serverless or local_webcam
     if resolved_settings.serverless:
         from .serverless_box import ServerlessBox, serverless_box_router
         from .remote_camera import remote_camera_router
         box = ServerlessBox(database, evidence_store, predict_box, cloud, models.webcam_view_rank)
         remote_camera = box
+    elif local_webcam:
+        from .local_webcam import LocalWebcamBox
+        from .serverless_box import serverless_box_router
+        box = LocalWebcamBox(database, evidence_store, predict_box, None, models.webcam_view_rank)
     elif resolved_settings.cloud_origin:
         from .remote_camera import RemoteCamera, USB_ORIGIN, remote_camera_router
         remote_camera = RemoteCamera(box)
@@ -124,7 +130,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             config.update(cameraUrl=USB_ORIGIN, enabled=False)
             config.pop("reference", None)
             database.save_box_config(config)
-        if not resolved_settings.serverless:
+        if local_webcam:
+            box.initialize()
+        if not browser_uploads:
             await box.start()
         if resolved_settings.cloud_origin and not resolved_settings.serverless and box.config.get("pending"):
             # Recover durable evidence once before requiring a fresh empty view.
@@ -133,7 +141,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             yield
         finally:
-            if not resolved_settings.serverless:
+            if not browser_uploads:
                 await box.close()
             models.close()
             if cloud:
@@ -160,7 +168,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         from .cloud_sessions import CloudSessions
         application.state.browser_sessions = CloudSessions(cloud)
     application.include_router(browser_auth_router(database, application.state.browser_sessions))
-    application.include_router((serverless_box_router if resolved_settings.serverless else box_router)(box, resolved_settings))
+    application.include_router((serverless_box_router if browser_uploads else box_router)(box, resolved_settings))
     if resolved_settings.cloud_origin:
         application.state.remote_camera = remote_camera
         application.include_router(remote_camera_router(remote_camera, resolved_settings))

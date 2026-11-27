@@ -28,6 +28,8 @@ deployment/releases/unfertilized-trial-20261019/egg-grade/best.onnx
 deployment/releases/emeet-mobilenetv2-20261107/egg-grade/best.onnx
 !deployment/releases/emeet-mobilenetv2-20261107-r2/
 deployment/releases/emeet-mobilenetv2-20261107-r2/egg-grade/best.onnx
+!deployment/releases/emeet-corrected-reject-9750-20261127/
+deployment/releases/emeet-corrected-reject-9750-20261127/egg-grade/best.onnx
 deployment/backups/
 deployment/logs/
 deployment/runtime/

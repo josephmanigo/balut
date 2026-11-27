@@ -1,0 +1,39 @@
+{
+    "release":  "emeet-corrected-reject-9750-20261127",
+    "previous_release":  "emeet-mobilenetv2-20261107-r2",
+    "registry_sha256":  "8b9c7500670a868cc04300d4944f2a7614040ab2f1d85cc1cbd7c141ce1642c0",
+    "model_sha256":  "85bf7f2af6da549da7bd4acec86045200b18e7e400f51579c4ffa65ba65f7b78",
+    "gate_sha256":  "031650b6e711e60bf4580eb400cdc64d7dd03d0205d034b1806a9d4829cc3ace",
+    "frozen_model_lock_sha256":  "735e24d1aa2694ee91a86e64c50257b0a6eb8c1e8ab522a841164fcd48f93184",
+    "reassembled_model_verified":  true,
+    "replayed_archived_scans":  40,
+    "correct":  32,
+    "wrong":  0,
+    "recaptures":  8,
+    "held_out_age_eggs":  4,
+    "corrected_reject_training_triplet_verified":  true,
+    "independent_reject_eggs":  0,
+    "dark_recapture_verified":  true,
+    "startup_fixture":  "Pixelwise median of 15 training views, cropped to the holder region on a uniform background.",
+    "operational_use_authorized":  false,
+    "browser_upload_replay":  {
+                                  "DAY_16":  {
+                                                 "browser_uploads":  10,
+                                                 "distinct_views":  3,
+                                                 "class_name":  "DAY_16",
+                                                 "protocol":  "webcam-rotation-three-views-v2"
+                                             },
+                                  "DAY_18":  {
+                                                 "browser_uploads":  10,
+                                                 "distinct_views":  3,
+                                                 "class_name":  "DAY_18",
+                                                 "protocol":  "webcam-rotation-three-views-v2"
+                                             },
+                                  "REJECT":  {
+                                                 "browser_uploads":  10,
+                                                 "distinct_views":  3,
+                                                 "class_name":  "REJECT",
+                                                 "protocol":  "webcam-rotation-three-views-v2"
+                                             }
+                              }
+}

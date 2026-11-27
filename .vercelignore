@@ -16,6 +16,7 @@ deployment/releases/camera-trial-20261018
 deployment/releases/source-labels-20260912
 deployment/releases/unfertilized-trial-20261019
 deployment/releases/emeet-mobilenetv2-20261107
+deployment/releases/emeet-mobilenetv2-20261107-r2
 data
 artifacts
 output
@@ -30,6 +31,7 @@ pyproject.toml
 apps/mobile
 *.zip
 !apps/web/public/assets/study-20261107-v5/EggGrade-Charts.zip
+!apps/web/public/assets/study-20261127/EggGrade-Graphs-and-Diagrams.zip
 *.db
 *.pem
 .env*

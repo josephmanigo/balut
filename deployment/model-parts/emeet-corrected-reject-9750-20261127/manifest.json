@@ -1,0 +1,11 @@
+{
+  "sha256": "85bf7f2af6da549da7bd4acec86045200b18e7e400f51579c4ffa65ba65f7b78",
+  "bytes": 16042494,
+  "parts": [
+    {
+      "name": "best.onnx.part00",
+      "sha256": "85bf7f2af6da549da7bd4acec86045200b18e7e400f51579c4ffa65ba65f7b78",
+      "bytes": 16042494
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "class_order": [
+    "DAY_16",
+    "DAY_18",
+    "REJECT"
+  ],
+  "review_required": false,
+  "on_uncertain": "RECAPTURE_REQUIRED",
+  "minimum_margin": {
+    "DAY_16": 0.0,
+    "DAY_18": 0.0,
+    "REJECT": 0.0
+  },
+  "minimum_training_cosine": {
+    "DAY_16": 0.9182558059692383,
+    "DAY_18": 0.9058815240859985,
+    "REJECT": 0.9811092567443848
+  },
+  "quality": {
+    "minimum_short_side": 64,
+    "minimum_grayscale_std": 8.0,
+    "minimum_edge_variance": 15.0,
+    "maximum_clipped_fraction": 0.85
+  },
+  "calibration_scope": "Development age predictions held out by egg, and training-only corrected Reject placements. Camera image-quality bounds fixed."
+}

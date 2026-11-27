@@ -32,6 +32,7 @@ class Settings:
     serverless: bool = False
     supabase_url: str | None = None
     supabase_secret_key: str | None = field(default=None, repr=False)
+    local_browser_webcam: bool = False
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -64,6 +65,7 @@ class Settings:
             https_origin=os.getenv("BALUT_HTTPS_ORIGIN") or None,
             supabase_url=os.getenv("SUPABASE_URL") or None,
             supabase_secret_key=os.getenv("SUPABASE_SECRET_KEY") or None,
+            local_browser_webcam=_as_bool(os.getenv("BALUT_LOCAL_BROWSER_WEBCAM"), False),
         )
 
     def validate(self) -> None:

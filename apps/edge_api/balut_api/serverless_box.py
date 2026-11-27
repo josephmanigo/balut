@@ -19,9 +19,9 @@ from .supabase_store import CloudStorageError
 
 
 class SavedBox(AutomaticBox):
-    def __init__(self, database, evidence, predict, cloud, snapshot, token=None, webcam_view_rank=None):
+    def __init__(self, database, evidence, predict, save_snapshot, snapshot, token=None, webcam_view_rank=None):
         super().__init__(database, evidence, predict)
-        self.cloud, self.token = cloud, token
+        self.save_snapshot, self.token = save_snapshot, token
         self.webcam_view_rank = webcam_view_rank
         self.config = snapshot.get("config", {"cameraUrl": USB_ORIGIN, "enabled": False})
         self.predict = lambda body, key: predict(body, key, self.config.get("owner"))
@@ -43,11 +43,11 @@ class SavedBox(AutomaticBox):
             "received", "frames", "seen")}
 
     def save(self, release=False):
-        saved = self.cloud.request("POST", "/rest/v1/rpc/balut_save_camera", json={
-            "p_token": self.token, "p_value": self.snapshot(), "p_release": release}).json()
+        snapshot = self.snapshot()
+        saved = self.save_snapshot(self.token, snapshot, release)
         if not saved:
             raise CloudStorageError("Camera lease expired; retry the saved capture")
-        self.committed = deepcopy(self.snapshot())
+        self.committed = deepcopy(snapshot)
 
     async def fetch(self, origin):
         if origin != USB_ORIGIN or self.body is None:
@@ -237,9 +237,16 @@ class ServerlessBox:
         self.webcam_view_rank = webcam_view_rank
 
     def box(self, snapshot, token=None):
-        return SavedBox(self.database, self.evidence, self.predict, self.cloud, snapshot, token, self.webcam_view_rank)
+        return SavedBox(self.database, self.evidence, self.predict, self.save_snapshot, snapshot, token, self.webcam_view_rank)
 
-    def status(self, preview=True, owner=None):
+    def save_snapshot(self, token, snapshot, release):
+        return self.cloud.request("POST", "/rest/v1/rpc/balut_save_camera", json={
+            "p_token": token, "p_value": snapshot, "p_release": release}).json()
+
+    def claim_snapshot(self, token):
+        return self.cloud.request("POST", "/rest/v1/rpc/balut_claim_camera", json={"p_token": token}).json()
+
+    def read_snapshot(self, preview):
         fields = ["config", "state", "error", "result", "received"]
         if preview:
             fields.append("preview")
@@ -247,12 +254,15 @@ class ServerlessBox:
         rows = self.cloud.request("GET", "/rest/v1/balut_camera", params={"id": "eq.1", "select": selection}).json()
         if not rows:
             raise CloudStorageError("Shared camera state is missing")
-        saved = self.box({name: value for name, value in rows[0].items() if value is not None})
+        return {name: value for name, value in rows[0].items() if value is not None}
+
+    def status(self, preview=True, owner=None):
+        saved = self.box(self.read_snapshot(preview))
         return private_camera_status(saved, owner) if owner is not None else saved.status()
 
     def mutate(self, action):
         token = str(uuid4())
-        snapshot = self.cloud.request("POST", "/rest/v1/rpc/balut_claim_camera", json={"p_token": token}).json()
+        snapshot = self.claim_snapshot(token)
         if snapshot is None:
             raise HTTPException(409, "Camera is busy. Try again in a moment.", headers={"Retry-After": "1"})
         box = self.box(snapshot, token)

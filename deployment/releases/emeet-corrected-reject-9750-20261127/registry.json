@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "scope": "SOURCE_LABEL_SHADOW_ONLY",
+  "release_id": "emeet-corrected-reject-9750-20261127",
+  "default_analysis_model": "egg-grade",
+  "models": [
+    {
+      "id": "egg-grade",
+      "model": {
+        "path": "egg-grade/best.onnx",
+        "sha256": "85bf7f2af6da549da7bd4acec86045200b18e7e400f51579c4ffa65ba65f7b78",
+        "parts_revision": "emeet-corrected-reject-9750-20261127"
+      },
+      "config": {
+        "path": "egg-grade/config.json",
+        "sha256": "b02a9619202f06e7564e1599a8b6204c3816fe426284904b19d2d64c7b39424c"
+      },
+      "known_answer": {
+        "path": "egg-grade/startup-fixture.jpg",
+        "sha256": "c8a528a58f1d60adbf02c4fee8fbedac6043fe61502659cfa867c607dfda9304"
+      },
+      "gate_policy": {
+        "path": "egg-grade/gate-policy.json",
+        "sha256": "031650b6e711e60bf4580eb400cdc64d7dd03d0205d034b1806a9d4829cc3ace"
+      },
+      "training_references": {
+        "path": "egg-grade/training-references.npz",
+        "sha256": "7ef4394c60fe0362520faae1de4a12b9ee5b80ef514e6b0fd079dab0331068c8"
+      },
+      "expected_scores": [
+        -4.3899407386779785,
+        -0.01247900165617466,
+        -5.21876335144043
+      ],
+      "expected_prediction": "DAY_18",
+      "input_description": "Three distinct rotating-holder candling views. Physical-egg appearance research model."
+    }
+  ],
+  "software_test_examples": []
+}

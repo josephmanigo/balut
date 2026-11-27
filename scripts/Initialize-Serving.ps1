@@ -1,4 +1,4 @@
-param([int]$Port = 8765)
+param([int]$Port = 8765, [switch]$Webcam)
 $ErrorActionPreference = 'Stop'
 $taskRoot = Split-Path $PSScriptRoot -Parent
 $taskPrivate = Join-Path $taskRoot 'deployment\private'
@@ -8,6 +8,12 @@ $taskAutomaticRegistry = Join-Path $taskRoot 'deployment\releases\automatic-thre
 if (Test-Path -LiteralPath $taskAutomaticRegistry) { $taskRegistry = $taskAutomaticRegistry }
 $taskRecaptureRegistry = Join-Path $taskRoot 'deployment\releases\automatic-recapture-20260912\registry.json'
 if (Test-Path -LiteralPath $taskRecaptureRegistry) { $taskRegistry = $taskRecaptureRegistry }
+$taskPointer = Join-Path $taskRoot 'deployment\active-release.txt'
+if (Test-Path -LiteralPath $taskPointer) {
+    $taskRelease = (Get-Content -LiteralPath $taskPointer -Raw).Trim()
+    if ($taskRelease -notmatch '^[a-zA-Z0-9][a-zA-Z0-9_.-]{2,79}$') { throw 'Invalid active model release.' }
+    $taskRegistry = Join-Path $taskRoot "deployment\releases\$taskRelease\registry.json"
+}
 if (Test-Path -LiteralPath $taskProfile) { throw 'A private profile already exists. Preserve it; use the start script.' }
 if (-not (Test-Path -LiteralPath $taskRegistry)) { throw 'Prepare the verified serving release first.' }
 if ($Port -lt 1024 -or $Port -gt 65535) { throw 'Choose an unprivileged TCP port.' }
@@ -23,6 +29,7 @@ function New-TaskSecret {
 }
 $taskSettings = @{
     port = $Port
+    local_browser_webcam = [bool]$Webcam
     database_path = Join-Path $taskRoot 'deployment\runtime\balut.db'
     evidence_path = Join-Path $taskRoot 'deployment\runtime\evidence'
     model_registry_path = $taskRegistry
