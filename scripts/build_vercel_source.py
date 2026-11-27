@@ -18,6 +18,7 @@ def main():
                       "apps/web/public/assets/study-20261107-v2", "apps/web/public/assets/study-20261107-v3",
                       "apps/web/public/assets/study-20261107-v4", "apps/web/public/assets/study-20261107-v5",
                       "apps/web/public/assets/study-20261127",
+                      "apps/web/public/assets/final-defense-20261127",
                       "deployment/model-parts",
                       release):
         tree(files, directory, directory)

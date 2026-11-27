@@ -36,6 +36,8 @@ export function Workspace({ locale, setLocale, onSignOut, signingOut, notice, cl
       <footer className="workspace-footer">
         <p>{t("Appearance only · Not a food-safety assessment", "Batay sa hitsura · Hindi pagsusuri ng kaligtasan ng pagkain")}</p>
         <nav aria-label={t("Study resources", "Mga dokumento ng pag-aaral")}>
+          <a href="/assets/final-defense-20261127/EggGrade-Final-Defense.pdf" target="_blank" rel="noopener noreferrer">{t("Final defense guide (PDF)", "Gabay sa final defense (PDF)")}</a>
+          <a href="/assets/final-defense-20261127/EggGrade-Defense-Figures.zip" download>{t("Defense figures and data (ZIP)", "Mga larawan at datos sa depensa (ZIP)")}</a>
           <a href="/assets/study-20261127/EggGrade-Model-Report.pdf" target="_blank" rel="noopener noreferrer">{t("Active model report (PDF)", "Ulat ng aktibong modelo (PDF)")}</a>
           <a href="/assets/study-20261127/EggGrade-Graphs-and-Diagrams.zip" download>{t("Graphs and diagrams (ZIP)", "Mga grap at diagram (ZIP)")}</a>
           <a href="/assets/study-20261107-v5/index.html" target="_blank" rel="noopener noreferrer">{t("Earlier panel guide", "Naunang gabay para sa panel")}</a>

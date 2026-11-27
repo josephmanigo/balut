@@ -32,6 +32,7 @@ apps/mobile
 *.zip
 !apps/web/public/assets/study-20261107-v5/EggGrade-Charts.zip
 !apps/web/public/assets/study-20261127/EggGrade-Graphs-and-Diagrams.zip
+!apps/web/public/assets/final-defense-20261127/EggGrade-Defense-Figures.zip
 *.db
 *.pem
 .env*
