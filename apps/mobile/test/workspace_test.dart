@@ -26,6 +26,13 @@ class TestApi extends ApiClient {
   @override
   Future<BoxStatus> boxAction(String action, Map<String, Object> body) async {
     boxActions.add(action);
+    if (action == 'brightness') {
+      return box = BoxStatus(
+        connected: true,
+        state: box.state,
+        brightness: body['brightness'] as int,
+      );
+    }
     box = action == 'connect'
         ? const BoxStatus(
             cameraUrl: 'http://192.168.1.50',
@@ -316,6 +323,52 @@ void main() {
     expect(saved, 1);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets(
+    'unverified samples have no grade and camera brightness can reset',
+    (tester) async {
+      final api = TestApi();
+      api.box = const BoxStatus(
+        connected: true,
+        state: 'object_detected',
+        brightness: 125,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AutomaticBoxPage(
+              api: api,
+              filipino: false,
+              onExpired: () {},
+              onSaved: () => fail('An object cannot produce a grade'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Object detected.'), findsOneWidget);
+      expect(tester.widget<Slider>(find.byType(Slider)).value, 125);
+      await tester.ensureVisible(find.text('Reset'));
+      await tester.tap(find.text('Reset'));
+      await tester.pumpAndSettle();
+      expect(api.boxActions, ['brightness']);
+      expect(tester.widget<Slider>(find.byType(Slider)).value, 100);
+      api.box = const BoxStatus(connected: true, state: 'balut_unconfirmed');
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      expect(find.text('Balut not confirmed.'), findsOneWidget);
+      expect(find.text('Latest saved result'), findsNothing);
+      api.box = const BoxStatus(
+        connected: true,
+        state: 'waiting',
+        eggPresence: 'empty',
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      expect(find.text('No egg detected.'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets('paused analysis still receives changing live camera frames', (
     tester,

@@ -13,7 +13,7 @@ from starlette.responses import JSONResponse, Response
 ROUTES = {
     "auth/session": "GET", "auth/login": "POST", "auth/logout": "POST",
     "models": "GET", "model-predictions": "GET", "box/status": "GET",
-    "box/connect": "POST", "box/reference": "POST", "box/enabled": "POST",
+    "box/connect": "POST", "box/reference": "POST", "box/enabled": "POST", "box/brightness": "POST",
 }
 USB_ORIGIN = "http://127.0.0.1:8767"
 

@@ -30,6 +30,7 @@ class _AutomaticBoxPageState extends State<AutomaticBoxPage>
   final _setup = ExpansibleController();
   Timer? _timer;
   BoxStatus? _status;
+  int? _brightness;
   String? _error, _lastId;
   bool _busy = false, _polling = false, _unreachable = false, _active = true;
   int _generation = 0;
@@ -129,10 +130,20 @@ class _AutomaticBoxPageState extends State<AutomaticBoxPage>
     }
   }
 
+  Future<void> _saveBrightness(int value) async {
+    await _change('brightness', {'brightness': value});
+    if (mounted) setState(() => _brightness = null);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final status = _status;
+    final brightness = _brightness ?? status?.brightness ?? 100;
+    final gain = brightness / 100;
+    final rejected =
+        status?.state == 'remove_egg' &&
+        const ['REJECT', 'UNFERTILIZED'].contains(status?.result?.label);
     final (heading, hint) = _unreachable
         ? (
             t('Connection interrupted.', 'Naputol ang koneksyon.'),
@@ -141,7 +152,35 @@ class _AutomaticBoxPageState extends State<AutomaticBoxPage>
               'Suriin ang EggGrade IoT server. Kokonekta muli.',
             ),
           )
-        : switch (status?.state) {
+        : switch (rejected ? 'balut_unconfirmed' : status?.state) {
+            'object_detected' => (
+              t('Object detected.', 'May nakitang bagay.'),
+              t(
+                'The scanner could not verify an egg. Remove the object and place one balut in the holder.',
+                'Hindi matiyak kung itlog ang nasa lalagyan. Alisin ang bagay at maglagay ng isang balut.',
+              ),
+            ),
+            'balut_unconfirmed' => (
+              t('Balut not confirmed.', 'Hindi matiyak kung balut.'),
+              t(
+                'Remove the sample. Check that you are using a developing duck egg.',
+                'Alisin ang sampol. Tiyaking itlog ng pato na may nabubuong sisiw ang gagamitin.',
+              ),
+            ),
+            'waiting' when status?.eggPresence == 'empty' => (
+              t('No egg detected.', 'Walang nakitang itlog.'),
+              t(
+                'Place one balut in the lit holder.',
+                'Maglagay ng isang balut sa lalagyang may ilaw.',
+              ),
+            ),
+            'checking_empty' when status?.eggPresence == 'unknown' => (
+              t('Checking the holder.', 'Sinusuri ang lalagyan.'),
+              t(
+                'Keep the holder centered and the light on.',
+                'Igitna ang lalagyan at panatilihing bukas ang ilaw.',
+              ),
+            ),
             'checking_empty' => (
               t('Waiting for an empty view.', 'Hinihintay ang bakanteng kuha.'),
               t(
@@ -157,21 +196,21 @@ class _AutomaticBoxPageState extends State<AutomaticBoxPage>
               ),
             ),
             'settling' => (
-              t('Scanning egg.', 'Ini-scan ang itlog.'),
+              t('Checking the sample.', 'Sinusuri ang sampol.'),
               t(
-                'Keep your hands clear. The camera analyzes the egg automatically.',
-                'Ilayo ang mga kamay. Awtomatikong sinusuri ng camera ang itlog.',
+                'Keep your hands clear of the holder.',
+                'Ilayo ang mga kamay sa lalagyan.',
               ),
             ),
             'analyzing' => (
-              t('Analyzing egg.', 'Sinusuri ang itlog.'),
+              t('Analyzing the sample.', 'Sinusuri ang sampol.'),
               t(
                 'Your result saves automatically.',
                 'Awtomatikong mase-save ang resulta.',
               ),
             ),
             'capturing_views' => (
-              t('Scanning egg.', 'Ini-scan ang itlog.'),
+              t('Checking the sample.', 'Sinusuri ang sampol.'),
               t(
                 'Keep your hands clear until the result appears.',
                 'Ilayo ang mga kamay hanggang lumabas ang resulta.',
@@ -184,6 +223,18 @@ class _AutomaticBoxPageState extends State<AutomaticBoxPage>
                 'Alisin ang itlog bago ilagay ang susunod.',
               ),
             ),
+            'recapture'
+                when status?.result?.reasons.contains(
+                      'UNFAMILIAR_APPEARANCE',
+                    ) ==
+                    true =>
+              (
+                t('Balut not confirmed.', 'Hindi matiyak kung balut.'),
+                t(
+                  'Check the sample and lighting before trying again.',
+                  'Suriin ang sampol at ilaw bago ulitin.',
+                ),
+              ),
             'recapture' => (
               t('Another view needed.', 'Kailangan ng ibang kuha.'),
               t(
@@ -270,14 +321,38 @@ class _AutomaticBoxPageState extends State<AutomaticBoxPage>
           AspectRatio(
             aspectRatio: 4 / 3,
             child: status?.preview != null
-                ? Image.memory(
-                    base64Decode(status!.preview!),
-                    gaplessPlayback: true,
-                    fit: BoxFit.contain,
-                    errorBuilder: (_, _, _) => const Icon(
-                      Icons.broken_image_outlined,
-                      size: 40,
-                      color: paper,
+                ? ColorFiltered(
+                    colorFilter: ColorFilter.matrix([
+                      gain,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      gain,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      gain,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      1,
+                      0,
+                    ]),
+                    child: Image.memory(
+                      base64Decode(status!.preview!),
+                      gaplessPlayback: true,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, _, _) => const Icon(
+                        Icons.broken_image_outlined,
+                        size: 40,
+                        color: paper,
+                      ),
                     ),
                   )
                 : const Center(
@@ -288,6 +363,53 @@ class _AutomaticBoxPageState extends State<AutomaticBoxPage>
                     ),
                   ),
           ),
+          if (status?.connected == true && status?.brightness != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          "${t('Camera brightness', 'Liwanag ng camera')} · $brightness%",
+                          style: theme.textTheme.bodySmall!.copyWith(
+                            color: paper,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          foregroundColor: paper,
+                          disabledForegroundColor: Colors.white54,
+                        ),
+                        onPressed: _busy || _unreachable || brightness == 100
+                            ? null
+                            : () => _saveBrightness(100),
+                        child: Text(t('Reset', 'Ibalik')),
+                      ),
+                    ],
+                  ),
+                  Semantics(
+                    label: t('Camera brightness', 'Liwanag ng camera'),
+                    child: Slider(
+                      min: 70,
+                      max: 130,
+                      divisions: 60,
+                      activeColor: paper,
+                      inactiveColor: Colors.white38,
+                      value: brightness.toDouble(),
+                      semanticFormatterCallback: (value) => '${value.round()}%',
+                      onChanged: _busy || _unreachable
+                          ? null
+                          : (value) =>
+                                setState(() => _brightness = value.round()),
+                      onChangeEnd: (value) => _saveBrightness(value.round()),
+                    ),
+                  ),
+                ],
+              ),
+            ),
         ],
       ),
     );
@@ -310,7 +432,8 @@ class _AutomaticBoxPageState extends State<AutomaticBoxPage>
             padding: EdgeInsets.only(top: 20),
             child: LinearProgressIndicator(),
           ),
-        if (status?.result != null) ...[
+        if (status?.result != null &&
+            const ['remove_egg', 'recapture'].contains(status?.state)) ...[
           const Divider(height: 40),
           Text(
             t('Latest saved result', 'Huling nai-save na resulta'),

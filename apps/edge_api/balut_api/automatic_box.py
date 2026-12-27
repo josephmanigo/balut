@@ -51,7 +51,19 @@ def prepare_camera_frame(body: bytes):
         return output.getvalue()
 
 
+def apply_brightness(body, percent):
+    with decode_jpeg(body) as image:
+        output = io.BytesIO()
+        image.point(lambda value: value * percent / 100).save(output, "JPEG", quality=95, subsampling=0)
+        return output.getvalue()
+
+
 def frame_data(body: bytes):
+    samples, preview, _ = inspect_frame(body)
+    return samples, preview
+
+
+def inspect_frame(body: bytes):
     if not body or len(body) > MAX_IMAGE:
         raise ValueError("Camera image exceeds 10 MB.")
     with decode_jpeg(body) as image:
@@ -66,7 +78,52 @@ def frame_data(body: bytes):
             output = io.BytesIO()
             image.save(output, "JPEG", quality=90)
             preview = output.getvalue()
-        return samples, base64.b64encode(preview).decode("ascii")
+        return samples, base64.b64encode(preview).decode("ascii"), screen_subject(center, samples)
+
+
+def screen_subject(center, samples):
+    """Screen the centered sample before collection. These cues cannot establish species."""
+    rgb = center.resize((48, 48))
+
+    def band(top, bottom):
+        return tuple(statistics.median(channel) for channel in
+                     zip(*rgb.crop((20, top, 28, bottom)).get_flattened_data()))
+
+    red, green, blue = band(16, 29)
+    base_red, base_green, base_blue = band(37, 44)
+    # The exposed lamp is below the shell. Look for transmitted color above the rim.
+    warm_base = base_red - base_green >= 12 and base_red - base_blue >= 10
+    warm_body = red - blue >= 38 and red - green >= 8
+    neutral = max(red, green, blue) - min(red, green, blue) < max(22, red * .18)
+    if (neutral and green >= 65) or not (warm_base or warm_body):
+        return "object_detected"
+
+    # Check for a grainy surface inside the outline, away from the holder and edges.
+    w, h = center.size
+    patch = center.crop((7 * w // 16, 5 * h // 16, 9 * w // 16, 10 * h // 16)).convert("L").resize((48, 120))
+    pixels = list(patch.get_flattened_data())
+    if sum(abs(a - b) > 12 for a, b in zip(pixels, pixels[48:])) > .18 * len(pixels):
+        return "object_detected"
+
+    # A developing egg may have a very dark upper half with a warm, brighter base.
+    if warm_base and base_red >= red + 24 and green < 110:
+        # A lit strip across the whole frame is not a centered shell.
+        sides = [rgb.getpixel((x, 37)) for x in (10, 37)]
+        if all(abs(g - base_green) < 12 and abs(r - base_red) < 12 for r, g, _ in sides):
+            return "object_detected"
+        return None
+
+    # For a uniformly lit sample, require a bounded outline narrowing towards the top.
+    def width(y):
+        row = list(rgb.crop((0, y, 48, y + 1)).get_flattened_data())
+        return sum(r - g >= 10 and r - b >= 10 for r, g, b in row)
+
+    middle = width(24)
+    if not 8 <= middle <= 46 or width(9) >= middle - 2:
+        return "object_detected"
+    if green >= 95 and (red - green >= 35 or emeet_holder_presence(samples) in {"present", "obstructed"}):
+        return "balut_unconfirmed"
+    return None
 
 
 def difference(left, right):
@@ -94,20 +151,24 @@ def emeet_holder_presence(samples):
         return [samples[y * 48 + x] for y in rows for x in columns]
 
     aperture = region(range(40, 48), range(18, 30))
-    open_fraction = sum(value > 205 for value in aperture) / len(aperture)
     body = statistics.median(region(range(17, 34), range(21, 27)))
     flank_columns = (*range(8, 14), *range(34, 40))
     sides = statistics.median(region(range(35, 40), flank_columns))
-    if sides >= 145 and open_fraction >= .70 and statistics.median(aperture) >= max(222, body + 48, sides + 12):
+    background = statistics.median(region(range(17, 29), flank_columns))
+    # Compare the aperture with its surroundings, including when the lamp clips to white.
+    light = max(100, body + 48, min(240, sides + 8))
+    open_fraction = sum(value >= light for value in aperture) / len(aperture)
+    if sides >= 85 and open_fraction >= .70 and abs(body - background) < 30:
         return "empty"
     neck = statistics.median(region(range(36, 40), range(21, 27)))
     rim = sorted(region(range(40, 48), range(12, 36)))[-7]
-    background = statistics.median(region(range(17, 34), flank_columns))
     glowing_shell = body >= background + 12 and neck >= sides + 15 and rim >= body + 32
     silhouette = neck + 20 <= sides and rim >= max(60, neck + 32)
     covered_lamp = open_fraction <= .50 and neck < 150 and rim >= max(body + 32, sides + 12)
     if glowing_shell or silhouette or covered_lamp:
         return "present"
+    if body > background + 35 and sides >= 85:
+        return "obstructed"
     return "unknown"
 
 
@@ -119,6 +180,7 @@ class AutomaticBox:
         self.preview = None
         self.result = None
         self.previous = None
+        self.screen = None
         self.occupied_frames = self.empty_frames = 0
         self.connected = False
         self.lock = asyncio.Lock()
@@ -154,8 +216,10 @@ class AutomaticBox:
 
     def status(self):
         return {"cameraUrl": self.config.get("cameraUrl", ""), "enabled": bool(self.config.get("enabled")),
+                "brightness": self.config.get("brightness", 100),
                 "connected": self.connected, "calibrated": bool(self.config.get("reference") or self.config.get("emeetHolder")),
-                "state": self.state, "error": self.error, "preview": self.preview, "result": self.result,
+                "state": self.state, "error": self.error, "preview": self.preview,
+                "result": None if self.state in {"object_detected", "balut_unconfirmed"} else self.result,
                 "capturedViews": 0, "targetViews": 1,
                 "detection": "camera_scene_change", "controlsMotion": False}
 
@@ -181,7 +245,7 @@ class AutomaticBox:
         body = await self.fetch(origin)
         if self.config.get("cameraKind") != "webcam":
             body = await run_in_threadpool(prepare_camera_frame, body)
-        samples, preview = await run_in_threadpool(frame_data, body)
+        samples, preview, self.screen = await run_in_threadpool(inspect_frame, body)
         self.preview, self.connected = preview, True
         return body, samples
 
@@ -190,7 +254,8 @@ class AutomaticBox:
             raise ValueError("Finish the pending analysis before changing cameras.")
         origin = camera_origin(address)
         await self.read_frame(origin)
-        self.config = {"cameraUrl": origin, "enabled": False, "latched": False}
+        self.config = {"cameraUrl": origin, "enabled": False, "latched": False,
+                       "brightness": self.config.get("brightness", 100)}
         self.result, self.previous, self.error = None, None, None
         self.occupied_frames = self.empty_frames = 0
         self.state = "needs_reference"
@@ -256,6 +321,10 @@ class AutomaticBox:
 
     async def capture_frame(self, body, *, stationary=False, key_prefix=None):
         bodies = body if isinstance(body, list) else [body]
+        # Adjust the selected views together. Keep the raw holder reference stable.
+        brightness = self.config.get("brightness", 100)
+        if brightness != 100:
+            bodies = [await run_in_threadpool(apply_brightness, view, brightness) for view in bodies]
         hashes = [hashlib.sha256(view).hexdigest() for view in bodies]
         for view, digest in zip(bodies, hashes, strict=True):
             await run_in_threadpool(self.evidence.store_jpeg, view, digest)
@@ -288,17 +357,28 @@ class AutomaticBox:
         body, samples = await self.read_frame(self.config["cameraUrl"])
         motion = difference(samples, self.previous) if self.previous else 1.0
         self.previous = samples
+        blocked = self.screen
         if self.config.get("emeetHolder"):
             presence = emeet_holder_presence(samples)
-            empty, occupied = presence == "empty", presence == "present"
+            empty, occupied = presence == "empty", presence in {"present", "obstructed"}
+            if presence == "obstructed" and not blocked:
+                blocked = "balut_unconfirmed"
             full_empty = False  # Require two exposed-lamp views before releasing the egg.
         else:
             reference = self.config["reference"]
             full_empty = empty_view_matches(samples, reference, strict=True)
             empty = full_empty or empty_view_matches(samples, reference)
             occupied = not empty and difference(samples, reference) >= .08
+        if occupied and blocked:
+            self.occupied_frames = self.empty_frames = 0
+            self.config["eggPresence"] = "unknown"
+            self.state = blocked
+            if self.config.get("latched"):
+                self.config["awaitingEmpty"] = True
+            return
         self.empty_frames = self.empty_frames + 1 if empty else 0
-        if self.config.get("cameraKind") == "webcam":
+        webcam = self.config.get("cameraKind") == "webcam"
+        if webcam:
             self.config["eggPresence"] = "empty" if self.empty_frames >= 2 else "present" if occupied else "unknown"
             if self.empty_frames >= 2:
                 self.result = None
@@ -306,15 +386,17 @@ class AutomaticBox:
         if self.config.get("latched") or self.config.get("awaitingEmpty"):
             self.state = ("checking_empty" if self.config.get("awaitingEmpty") else
                           "recapture" if self.result and self.result["recaptureRequested"] else "remove_egg")
-            if (full_empty and not self.config.get("awaitingEmpty")) or self.empty_frames >= 2:
+            if (full_empty and not webcam and not self.config.get("awaitingEmpty")) or self.empty_frames >= 2:
                 self.config["latched"] = False
                 self.config.pop("awaitingEmpty", None)
                 self.occupied_frames = 0
                 self.state = "waiting"
                 self.save()
+            elif webcam and not occupied:
+                self.state = "checking_empty"
             return
         self.occupied_frames = self.occupied_frames + 1 if occupied else 0
-        if self.config.get("emeetHolder") and self.empty_frames == 1:
+        if webcam and self.empty_frames == 1:
             self.state = "checking_empty"
             return
         self.state = "settling" if occupied else "waiting" if empty else "checking_empty"
@@ -353,6 +435,10 @@ class BoxEnabled(BaseModel):
     enabled: bool
 
 
+class BoxBrightness(BaseModel):
+    brightness: int = Field(strict=True, ge=70, le=130)
+
+
 def camera_owner(box):
     account = box.database.get_operator_account() if not box.config.get("owner") else None
     return box.config.get("owner") or (account["username"] if account else None)
@@ -363,6 +449,7 @@ def claim_camera(box, username):
         if box.config.get("pending"):
             raise ValueError("Finish the pending analysis before switching accounts.")
         box.require_new_reference()
+        box.config.pop("brightness", None)
         box.config.pop("webcamPaused", None)
         box.config["latched"] = False
         box.config.pop("resultId", None)
@@ -377,6 +464,7 @@ def private_camera_status(box, username, value=None):
         value.update(preview=None, result=None, calibrated=False, enabled=False, error=None,
                      state="needs_reference" if value["connected"] else "not_connected")
         value.pop("eggPresence", None)
+        value.pop("brightness", None)
     return value
 
 
@@ -421,6 +509,12 @@ def box_router(box, settings):
         if not payload.empty_confirmed:
             raise HTTPException(status_code=400, detail="Remove the egg and confirm the box is empty.")
         return await mutate(request, box.calibrate, claim=True)
+
+    @router.post("/brightness")
+    async def brightness(payload: BoxBrightness, request: Request):
+        async def change():
+            box.config["brightness"] = payload.brightness
+        return await mutate(request, change)
 
     @router.post("/enabled")
     async def enabled(payload: BoxEnabled, request: Request):

@@ -333,8 +333,27 @@ def test_network_adapter_rejects_redirects_and_non_images(tmp_path):
 
 
 def test_box_setup_requires_operator_and_empty_confirmation(client, local_headers):
+    for value in [69, 131, True, 89.5]:
+        assert client.post("/api/v1/box/brightness", headers=local_headers, json={"brightness": value}).status_code == 422
+    assert client.post("/api/v1/box/brightness", json={"brightness": 110}).status_code == 403
+    assert client.post("/api/v1/box/brightness", headers=local_headers, json={"brightness": 110}).json()["brightness"] == 110
     assert client.get("/api/v1/box/status").status_code == 403
     assert client.get("/api/v1/box/status", headers=local_headers).json()["state"] == "not_connected"
     assert client.post("/api/v1/box/connect", headers=local_headers, json={"cameraUrl": "http://127.0.0.1"}).status_code == 400
     assert client.post("/api/v1/box/reference", headers=local_headers, json={"emptyConfirmed": False}).status_code == 400
     assert client.post("/api/v1/box/enabled", headers=local_headers, json={"enabled": True}).status_code == 400
+
+
+def test_brightness_changes_all_scan_images_and_preserves_original_at_default(tmp_path):
+    box, _ = make_box(tmp_path)
+    captured = []
+    def predict(images, key):
+        captured.extend(images)
+        return {"predictionId": key, "recaptureRequested": False}
+    box.predict = predict
+    originals = [frame(brightness=value) for value in (80, 100, 120)]
+    asyncio.run(box.capture_frame(originals))
+    assert captured == originals
+    box.config["brightness"] = 120
+    asyncio.run(box.capture_frame(originals))
+    assert [Image.open(io.BytesIO(view)).getpixel((10, 10))[0] for view in captured[3:]] == [96, 120, 144]

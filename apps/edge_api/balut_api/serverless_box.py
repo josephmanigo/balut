@@ -10,7 +10,7 @@ from fastapi import APIRouter, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
 from .automatic_box import AutomaticBox, CameraConnection, EmptyReference, BoxEnabled, empty_view_matches, prepare_camera_frame, CAMERA_FRAMING_VERSION
-from .automatic_box import camera_owner, claim_camera, emeet_holder_presence, private_camera_status
+from .automatic_box import BoxBrightness, camera_owner, claim_camera, emeet_holder_presence, inspect_frame, private_camera_status
 from .model_service import decode_jpeg, WEBCAM_ROTATION_KEY, WEBCAM_VIEW_SPACING
 from .remote_camera import USB_ORIGIN
 from .box_display import box_display_code
@@ -60,6 +60,10 @@ class SavedBox(AutomaticBox):
         return body, samples
 
     def reference_ready(self):
+        if self.config.get("cameraKind") == "webcam" and any(
+            emeet_holder_presence(frame) in {"present", "obstructed"} for frame in self.frames
+        ):
+            return False
         return self.config.get("framingVersion") == CAMERA_FRAMING_VERSION and self.connected and len(self.frames) == 3 and all(
             empty_view_matches(samples, self.frames[0]) for samples in self.frames[1:])
 
@@ -95,7 +99,9 @@ class SavedBox(AutomaticBox):
                 and (self.state == "needs_reference" or self.config.get("enabled"))
                 and not self.config.get("referenceDeadline") and len(self.frames) == 3):
             observations = {emeet_holder_presence(frame) for frame in self.frames}
-            if observations in ({"empty"}, {"present"}):
+            if observations == {"obstructed"} or (observations == {"present"} and self.screen):
+                self.state = self.screen or "balut_unconfirmed"
+            elif observations in ({"empty"}, {"present"}):
                 presence = observations.pop()
                 self.config.update(emeetHolder=True, enabled=not self.config.get("webcamPaused"), eggPresence=presence)
                 if self.state == "needs_reference":
@@ -158,8 +164,20 @@ class SavedBox(AutomaticBox):
             return
         self.config.pop("stationaryRequested", None)
         self.config.pop("stationaryRequestedAt", None)
-        views = [prepare_camera_frame(view) for view in self.stationary_views] if self.stationary_views else body
-        await super().capture_frame(views, stationary=self.stationary_frame)
+        if self.stationary_views:
+            # tick() screened the first view. A paused USB batch can change between angles.
+            views = [body]
+            for raw in self.stationary_views[1:]:
+                view = prepare_camera_frame(raw)
+                samples, _, blocked = inspect_frame(view)
+                empty = empty_view_matches(samples, self.config["reference"])
+                if blocked or empty:
+                    self.state = "checking_empty" if empty else blocked
+                    self.occupied_frames = 0
+                    return
+                views.append(view)
+            body = views
+        await super().capture_frame(body, stationary=self.stationary_frame)
 
     def status(self):
         result = super().status()
@@ -431,6 +449,10 @@ def serverless_box_router(box, settings):
         if not payload.empty_confirmed:
             raise HTTPException(400, "Remove the egg and confirm the box is empty.")
         return change(request, lambda saved: saved.request_reference(), claim=True)
+
+    @router.post("/brightness")
+    def brightness(payload: BoxBrightness, request: Request):
+        return change(request, lambda saved: saved.config.update(brightness=payload.brightness))
 
     @router.post("/enabled")
     def enabled(payload: BoxEnabled, request: Request):

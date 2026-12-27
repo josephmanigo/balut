@@ -15,10 +15,14 @@ class BoxStatus {
     this.connected = false,
     this.calibrated = false,
     this.state = 'not_connected',
+    this.brightness,
+    this.eggPresence,
     this.preview,
     this.result,
   });
   final String cameraUrl, state;
+  final int? brightness;
+  final String? eggPresence;
   final bool enabled, connected, calibrated;
   final String? preview;
   final Prediction? result;
@@ -28,6 +32,8 @@ class BoxStatus {
     connected: json['connected'] == true,
     calibrated: json['calibrated'] == true,
     state: json['state'] as String,
+    brightness: json['brightness'] as int?,
+    eggPresence: json['eggPresence'] as String?,
     preview: json['preview'] as String?,
     result: json['result'] == null
         ? null

@@ -46,6 +46,7 @@ export interface SourcePrediction {
 }
 
 export interface BoxStatus {
+  brightness?: number;
   cloudCapture?: boolean;
   eggPresence?: "empty" | "present" | "unknown";
   cameraUrl: string;

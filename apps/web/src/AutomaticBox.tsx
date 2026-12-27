@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Camera, Check, LoaderCircle, Pause, Play, Radio, Settings2 } from "lucide-react";
+import { Camera, Check, LoaderCircle, Pause, Play, Radio, Settings2, Sun } from "lucide-react";
 import { boxRequest } from "./api";
 import type { BoxStatus } from "./api";
 import { UsbCameraConnect } from "./UsbCameraConnect";
@@ -13,10 +13,12 @@ const states: Record<string, [string, string, string, string]> = {
   calibrating: ["Saving the empty view.", "Sine-save ang bakanteng kuha.", "Leave the box empty. Waiting up to 45 seconds for a steady image.", "Panatilihing bakante ang kahon. Maghihintay nang hanggang 45 segundo para sa hindi gumagalaw na kuha."],
   checking_empty: ["Waiting for an empty view.", "Hinihintay ang bakanteng kuha.", "The camera has not matched the saved empty view. Remove the egg and keep your hands clear.", "Hindi pa tumutugma ang camera sa naka-save na bakanteng kuha. Alisin ang itlog at ilayo ang mga kamay."],
   waiting: ["Ready for an egg.", "Handa para sa itlog.", "Box is empty. Place one egg and keep your hands clear.", "Bakante ang kahon. Maglagay ng isang itlog at ilayo ang mga kamay."],
-  settling: ["Scanning egg.", "Ini-scan ang itlog.", "Keep your hands clear. The camera analyzes the egg automatically.", "Ilayo ang mga kamay. Awtomatikong sinusuri ng camera ang itlog."],
-  analyzing: ["Analyzing egg.", "Sinusuri ang itlog.", "Your result saves automatically.", "Awtomatikong mase-save ang resulta."],
-  rescanning: ["Checking more live frames.", "Sinusuri ang mga susunod na kuha.", "Keep the egg in the holder. AI scanning continues automatically.", "Panatilihin ang itlog sa lalagyan. Awtomatikong nagpapatuloy ang AI scan."],
-  capturing_views: ["Scanning egg.", "Ini-scan ang itlog.", "Keep your hands clear until the result appears.", "Ilayo ang mga kamay hanggang lumabas ang resulta."],
+  object_detected: ["Object detected.", "May nakitang bagay.", "The scanner could not verify an egg. Remove the object and place one balut in the holder.", "Hindi matiyak kung itlog ang nasa lalagyan. Alisin ang bagay at maglagay ng isang balut."],
+  balut_unconfirmed: ["Balut not confirmed.", "Hindi matiyak kung balut.", "The sample lacks the expected candling pattern. Remove it and check that you are using a developing duck egg.", "Hindi tugma sa balut ang nakikita sa ilaw. Alisin ito at tiyaking itlog ng pato na may nabubuong sisiw ang gagamitin."],
+  settling: ["Checking the sample.", "Sinusuri ang sampol.", "Keep your hands clear of the holder.", "Ilayo ang mga kamay sa lalagyan."],
+  analyzing: ["Analyzing the sample.", "Sinusuri ang sampol.", "Your result saves automatically.", "Awtomatikong mase-save ang resulta."],
+  rescanning: ["Checking more live frames.", "Sinusuri ang mga susunod na kuha.", "Leave the sample in place while the camera checks another angle.", "Panatilihin ang sampol sa lalagyan habang sinusuri ito sa ibang anggulo."],
+  capturing_views: ["Checking the sample.", "Sinusuri ang sampol.", "Keep your hands clear until the result appears.", "Ilayo ang mga kamay hanggang lumabas ang resulta."],
   remove_egg: ["Result saved.", "Nai-save ang resulta.", "Remove the egg before placing the next one.", "Alisin ang itlog bago ilagay ang susunod."],
   recapture: ["Scan inconclusive.", "Hindi malinaw ang resulta ng scan.", "Check the lighting and camera guidance below before scanning this egg again.", "Suriin ang gabay sa ilaw at camera sa ibaba bago muling i-scan ang itlog."],
   paused: ["Automatic mode paused.", "Naka-pause ang awtomatikong mode.", "Live view continues. Resume when the box is ready.", "Tuloy ang live na kuha. Ituloy ang pagsusuri kapag handa na ang kahon."],
@@ -29,6 +31,8 @@ export function AutomaticBox({ locale, onSaved, active = true }: { locale: "en" 
   const [status, setStatus] = useState<BoxStatus | null>(null);
   const [address, setAddress] = useState("");
   const [busy, setBusy] = useState(false);
+  const [draft, setDraft] = useState<number | null>(null);
+  const brightness = draft ?? status?.brightness ?? 100;
   const [notice, setNotice] = useState("");
   const [unreachable, setUnreachable] = useState(false);
   const [localPreview, setLocalPreview] = useState<string | null>(null);
@@ -107,6 +111,15 @@ export function AutomaticBox({ locale, onSaved, active = true }: { locale: "en" 
       if (alive.current) setNotice(error instanceof Error ? error.message : "Connection interrupted. Try again.");
     } finally { changing.current = false; if (alive.current) setBusy(false); }
   }
+  useEffect(() => {
+    if (draft === null || busy) return;
+    const timer = window.setTimeout(() => {
+      void change("brightness", { brightness: draft }).finally(() => setDraft(null));
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [draft, busy]);
+
+  const rejected = ["REJECT", "UNFERTILIZED"].includes(status?.result?.sourcePrediction ?? "");
   const copy = webcamStream && status?.state === "offline"
     ? ["Live camera connected.", "Konektado ang live camera.", "Waiting for the scan service. Video continues while uploads reconnect.", "Hinihintay ang scan service. Tuloy ang video habang kumokonekta muli."]
     : status?.eggPresence === "unknown" && ["checking_empty", "needs_reference", "waiting"].includes(status.state)
@@ -114,16 +127,19 @@ export function AutomaticBox({ locale, onSaved, active = true }: { locale: "en" 
     : status?.eggPresence === "empty" && status.state === "waiting"
     ? ["No egg detected.", "Walang nakitang itlog.", "Place one egg in the lit holder. Scanning starts automatically.", "Maglagay ng isang itlog sa lalagyang may ilaw. Awtomatikong magsisimula ang pag-scan."]
     : status?.eggPresence === "present" && status.state === "checking_empty"
-    ? ["Egg detected.", "May nakitang itlog.", "Remove this egg to reset the holder for the next scan.", "Alisin ang itlog upang maihanda ang lalagyan para sa susunod na pag-scan."]
+    ? ["Holder occupied.", "May laman ang lalagyan.", "Clear the holder before starting the next scan.", "Alisin ang laman bago muling mag-scan."]
     : status?.eggPresence === "present" && status.state === "capturing_views"
-    ? ["Scanning egg.", "Ini-scan ang itlog.", "Keep the egg turning under the light while the scanner selects clear views.", "Panatilihing umiikot ang itlog sa ilaw habang pumipili ang scanner ng malilinaw na kuha."]
+    ? ["Checking the sample.", "Sinusuri ang sampol.", "Keep the sample turning under the light while the scanner selects clear views.", "Panatilihing umiikot ang sampol sa ilaw habang pumipili ang scanner ng malilinaw na kuha."]
+    : rejected && status?.state === "remove_egg" ? states.balut_unconfirmed
+    : status?.state === "recapture" && status.result?.recaptureReasons.includes("UNFAMILIAR_APPEARANCE")
+    ? ["Balut not confirmed.", "Hindi matiyak kung balut.", "No grade was assigned. Check the sample and lighting before trying again.", "Walang ibinigay na grado. Suriin ang sampol at ilaw bago ulitin."]
     : status?.cloudCapture && status.state === "needs_reference"
     ? ["Camera calibration needed.", "Kailangang i-calibrate ang camera.", "Remove the egg, turn on the candling light, then save a fresh empty view below.", "Alisin ang itlog, buksan ang ilaw, at mag-save ng bagong bakanteng kuha sa ibaba."]
     : status?.state === "settling" && status.result?.recaptureRequested ? states.rescanning
     : states[status?.state ?? "not_connected"] ?? states.offline;
   const calibrating = status?.state === "calibrating";
   const setupError = notice || (status?.state === "needs_reference" ? status.error : null);
-  const result = status?.state === "waiting" || status?.eggPresence === "empty" ? null : status?.result;
+  const result = status && ["remove_egg", "recapture"].includes(status.state) && status.eggPresence !== "empty" ? status.result : null;
   const scanning = ["settling", "capturing_views", "analyzing"].includes(status?.state ?? "");
   const unfamiliar = result?.recaptureReasons.includes("UNFAMILIAR_APPEARANCE");
   const blurry = result?.recaptureReasons.includes("IMAGE_TOO_BLURRY");
@@ -145,14 +161,22 @@ export function AutomaticBox({ locale, onSaved, active = true }: { locale: "en" 
     <div className="box-layout">
       <figure className="box-camera">
         <figcaption><span><Camera size={16} strokeWidth={1.5} />{t("Box camera", "Camera ng kahon")}</span><span className="box-camera-signal" data-live={cameraLive}><i aria-hidden="true" />{webcamStream && webcamFps !== null && `${Math.round(webcamFps)} fps · `}{cameraLive ? t("Live", "Live") : status?.preview ? t("Last image", "Huling larawan") : t("Offline", "Offline")}</span></figcaption>
-        <div className="box-camera-stage">
+        <div className="box-camera-stage" style={{ filter: `brightness(${brightness}%)` }}>
           {webcamStream ? <WebcamPreview stream={webcamStream} onFps={setWebcamFps} /> : localPreview ? <div className="box-camera-direct"><img src={localPreview} alt={t("Latest view inside the candling box", "Huling kuha sa loob ng kahon")} /></div>
             : status?.preview ? <img src={`data:image/jpeg;base64,${status.preview}`} alt={t("Latest view inside the candling box", "Huling kuha sa loob ng kahon")} />
             : <div className="box-camera-empty"><Camera size={40} strokeWidth={1} /><span>{t("Waiting for camera", "Hinihintay ang camera")}</span></div>}
         </div>
+        {cameraLive && status?.brightness !== undefined && <div className="box-brightness">
+          <label htmlFor="camera-brightness"><Sun size={16} aria-hidden="true" />{t("Camera brightness", "Liwanag ng camera")}</label>
+          <output htmlFor="camera-brightness">{brightness}%</output>
+          <input id="camera-brightness" type="range" min="70" max="130" step="1" value={brightness}
+            aria-valuetext={`${brightness}%`} disabled={busy || unreachable} onChange={event => setDraft(event.target.valueAsNumber)} />
+          <button type="button" disabled={busy || unreachable || brightness === 100}
+            onClick={() => setDraft(100)}>{t("Reset", "Ibalik")}</button>
+        </div>}
       </figure>
       <div ref={livePanel} className="box-live" role="status" aria-live="polite" aria-atomic="true">
-        {!unreachable && status?.eggPresence === "present" && status.state !== "checking_empty" && <span>{t("Egg detected", "May nakitang itlog")}</span>}
+        {!unreachable && status?.eggPresence === "present" && result && !result.recaptureRequested && !rejected && <span>{t("Egg detected", "May nakitang itlog")}</span>}
         <h2>{unreachable ? t("Connection interrupted.", "Naputol ang koneksyon.") : copy[locale === "en" ? 0 : 1]}</h2>
         <p>{unreachable ? t("Check the EggGrade IoT server. Reconnecting automatically.", "Suriin ang EggGrade IoT server. Kokonekta muli.") : copy[locale === "en" ? 2 : 3]}</p>
         {(scanning || calibrating) && <LoaderCircle className="spin" size={24} />}

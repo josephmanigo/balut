@@ -128,7 +128,8 @@ def test_browser_cannot_claim_the_signed_motor_capture_protocol(tmp_path, shared
     assert error.value.status_code == 400
 
 
-def test_three_paused_views_are_one_durable_scan_after_capture_gap(tmp_path, shared, monkeypatch):
+@pytest.mark.parametrize("interrupted", [False, True])
+def test_three_paused_views_are_one_durable_scan_after_capture_gap(tmp_path, shared, monkeypatch, interrupted):
     local, predictions = make_box(tmp_path)
     now = [time.time()]
     monkeypatch.setattr("balut_api.serverless_box.time.time", lambda: now[0])
@@ -147,6 +148,11 @@ def test_three_paused_views_are_one_durable_scan_after_capture_gap(tmp_path, sha
     assert worker().status()["state"] == "capturing_views"
     views = [camera_frame(True, brightness=brightness) for brightness in (40, 42, 44)]
     key = 'usb-motor-views-' + 'a' * 32 + '-8'
+    if interrupted:
+        views[1] = camera_frame(False)
+        assert not worker().receive_frame(views, key)["captureRequested"]
+        assert not predictions
+        return
     assert worker().receive_frame(views, key)["captureRequested"] is False
     assert len(predictions) == 1 and predictions[0].startswith("box-views-")
     assert len(local.database.list_predictions()) == 1
@@ -549,6 +555,9 @@ def test_browser_usb_frames_require_session_origin_valid_images_and_empty_rechec
             headers["Idempotency-Key"] = f"browser-frame-{index:03}"
             assert client.post("/api/v1/box/frame", headers=headers, content=camera_frame()).json()["accepted"]
         assert client.post("/api/v1/box/frame", headers=headers, content=camera_frame()).json()["repeated"]
+        brightness = client.post("/api/v1/box/brightness", headers={"Origin": ORIGIN, "X-Balut-Origin": "local"},
+                                 json={"brightness": 85})
+        assert brightness.status_code == 200 and brightness.json()["brightness"] == 85
         status = client.post("/api/v1/box/reference", headers={"Origin": ORIGIN, "X-Balut-Origin": "local"}, json={"emptyConfirmed": True}).json()
         assert status["connected"] and status["state"] == "calibrating" and not status["calibrated"]
         for index in range(3):

@@ -2,7 +2,7 @@
 const routes = {
   "auth/session": "GET", "auth/login": "POST", "auth/logout": "POST",
   models: "GET", "model-predictions": "GET", "box/status": "GET",
-  "box/connect": "POST", "box/reference": "POST", "box/enabled": "POST",
+  "box/connect": "POST", "box/reference": "POST", "box/enabled": "POST", "box/brightness": "POST",
 };
 const error = (status, detail) => Response.json({ detail }, { status, headers: { "Cache-Control": "no-store" } });
 

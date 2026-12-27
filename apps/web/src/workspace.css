@@ -214,6 +214,12 @@
 .box-camera-signal[data-live="true"] { color: #a3d5b5; }
 .box-camera-stage { position: relative; display: grid; place-items: center; aspect-ratio: 4 / 3; background: #0a120f; overflow: hidden; }
 .box-camera-stage > img, .box-camera-stage > video { position: absolute; width: 100%; height: 100%; object-fit: contain; }
+.box-brightness { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 16px; padding: 14px 20px 10px; border-top: 1px solid #34483e; font-size: .875rem; }
+.box-brightness label { display: inline-flex; align-items: center; gap: 8px; }
+.box-brightness output { text-align: right; font-variant-numeric: tabular-nums; }
+.box-brightness input { width: 100%; margin: 0; height: 40px; accent-color: #a3d5b5; cursor: pointer; }
+.box-brightness button { background: none; border: 0; padding: 0 2px; min-height: 40px; color: #a3d5b5; cursor: pointer; }
+.box-brightness button:disabled { color: #99aaa0; cursor: default; }
 .box-camera-direct { position: relative; height: 100%; aspect-ratio: 3 / 4; }
 /* Raw USB frames are landscape; match the server's full-view 90-degree counterclockwise rotation. */
 .box-camera-direct img { position: absolute; left: 50%; top: 50%; width: 133.333333%; height: 75%; max-width: none; object-fit: contain; transform: translate(-50%, -50%) rotate(-90deg); }

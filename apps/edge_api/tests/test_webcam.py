@@ -31,6 +31,9 @@ def test_local_browser_webcam_replays_frames_after_restart_and_leases_state(tmp_
     body = lit_holder_frame()
     with TestClient(create_app(settings), base_url="http://127.0.0.1") as client:
         assert client.post("/api/v1/box/frame", content=body, headers=headers).json()["accepted"]
+        response = client.post("/api/v1/box/brightness", json={"brightness": 120},
+                               headers={**headers, "Content-Type": "application/json"})
+        assert response.status_code == 200 and response.json()["brightness"] == 120
         worker = client.app.state.box
         assert isinstance(worker, LocalWebcamBox)
         snapshot = worker.claim_snapshot("first")
@@ -40,6 +43,7 @@ def test_local_browser_webcam_replays_frames_after_restart_and_leases_state(tmp_
         assert not worker.save_snapshot("first", {}, True)
         assert worker.save_snapshot("next", snapshot, True)
     with TestClient(create_app(settings), base_url="http://127.0.0.1") as restarted:
+        assert restarted.get("/api/v1/box/status", headers=headers).json()["brightness"] == 120
         assert restarted.post("/api/v1/box/frame", content=body, headers=headers).json()["repeated"]
         assert restarted.get("/api/v1/box/status?preview=false", headers=headers).json()["preview"] is None
 
@@ -55,6 +59,100 @@ def lit_holder_frame(occupied=False, angle=0):
     output = io.BytesIO()
     image.save(output, "JPEG", quality=90)
     return output.getvalue()
+
+
+def holder_sample(kind, angle):
+    image = Image.open(io.BytesIO(lit_holder_frame())).convert("RGB")
+    draw = ImageDraw.Draw(image)
+    if kind == "dim":
+        image = image.point(lambda x: int(x * .68))
+    else:
+        color = {"rice": (150, 147, 135), "warm_rice": (140, 65, 40), "white": (240, 239, 237),
+                 "paper": (180, 177, 170), "blue": (10, 30, 160), "block": (95, 30, 15),
+                 "clear": (235, 155, 55), "pale": (210, 190, 120)}[kind]
+        shape = draw.rectangle if kind in {"paper", "block"} else draw.ellipse
+        shape((210 + angle, 115, 425 + angle, 434), fill=color)
+        if kind in {"rice", "warm_rice"}:
+            grain = (215, 211, 195) if kind == "rice" else (220, 120, 110)
+            for y in range(165, 360, 8):
+                for x in range(255, 370, 11):
+                    draw.ellipse((x + angle, y, x + angle + 7, y + 4), fill=grain)
+    output = io.BytesIO()
+    image.save(output, "JPEG", quality=90)
+    return output.getvalue()
+
+
+@pytest.mark.parametrize("kind,expected", [
+    ("rice", "object_detected"), ("white", "object_detected"),
+    ("warm_rice", "object_detected"), ("paper", "object_detected"),
+    ("block", "object_detected"), ("blue", "object_detected"),
+    ("dim", "waiting"), ("clear", "balut_unconfirmed"), ("pale", "balut_unconfirmed"),
+])
+def test_holder_screens_before_grading(tmp_path, shared, monkeypatch, kind, expected):
+    local, predictions = make_box(tmp_path)
+    worker = ServerlessBox(local.database, local.evidence, local.predict, Supabase(URL, SECRET))
+    now = [time.time()]
+    monkeypatch.setattr("balut_api.serverless_box.time.time", lambda: now[0])
+    def send(body):
+        now[0] += 1
+        worker.receive_frame(body, f"webcam-{SESSION}-{round(now[0])}", "browser-" + SESSION)
+        return worker.status()
+
+    for _ in range(4):
+        send(lit_holder_frame())
+    for i in range(6):
+        status = send(holder_sample(kind, i))
+        assert status["state"] not in {"settling", "capturing_views", "remove_egg"}
+    assert not predictions and status["result"] is None
+    assert status["state"] == expected
+    assert status["eggPresence"] == ("empty" if kind == "dim" else "unknown")
+    send(lit_holder_frame())
+    assert send(lit_holder_frame())["state"] == "waiting"
+
+
+def test_white_object_at_startup_cannot_be_saved_as_empty_or_complete_a_partial_scan(tmp_path, shared, monkeypatch):
+    local, predictions = make_box(tmp_path)
+    worker = ServerlessBox(local.database, local.evidence, local.predict, Supabase(URL, SECRET))
+    now = [time.time()]
+    monkeypatch.setattr("balut_api.serverless_box.time.time", lambda: now[0])
+    def send(body):
+        now[0] += 1
+        worker.receive_frame(body, f"webcam-{SESSION}-{round(now[0])}", "browser-" + SESSION)
+        return worker.status()
+
+    for _ in range(4):
+        status = send(holder_sample("white", 0))
+    assert status["state"] == "object_detected" and not status["enabled"]
+    worker.mutate(lambda box: box.request_reference())
+    for _ in range(4):
+        status = send(holder_sample("white", 0))
+    assert not status["calibrated"]
+    for _ in range(3):
+        status = send(lit_holder_frame())
+    assert status["calibrated"] and status["state"] == "waiting"
+    send(lit_holder_frame(True, 1))
+    assert send(lit_holder_frame(True, 2))["state"] == "capturing_views"
+    assert send(holder_sample("paper", 0))["state"] == "object_detected"
+    assert not shared["camera"]["config"].get("webcamViews") and not predictions
+    for i in range(5):
+        status = send(lit_holder_frame(True, i))
+    assert len(predictions) == 1 and status["state"] == "remove_egg"
+    assert send(holder_sample("rice", 0))["result"] is None
+
+
+def test_active_emeet_fixture_passes_screen_and_model_at_default_brightness():
+    from balut_api.automatic_box import emeet_holder_presence, inspect_frame
+    from balut_api.model_service import active_registry
+    path = active_registry(Path(__file__).parents[3])
+    entry = json.loads(path.read_text())["models"][0]
+    sample = (path.parent / entry["known_answer"]["path"]).read_bytes()
+    samples, _, blocked = inspect_frame(sample)
+    assert blocked is None and emeet_holder_presence(samples) == "present"
+    if not (path.parent / entry["model"]["path"]).is_file():
+        pytest.skip("Assemble the active model to test inference")
+    service = ModelService()
+    service.load(path, None)
+    assert service.predict(entry["id"], sample)["sourcePrediction"] == entry["expected_prediction"]
 
 
 def test_lit_webcam_automatically_detects_empty_egg_and_removal(tmp_path, shared, monkeypatch):

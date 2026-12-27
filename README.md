@@ -43,6 +43,16 @@ Use `scripts/Start-EggGrade.ps1` for that profile; the development commands belo
 continue to run the separate simulator configuration. Automatic physical egg
 grading and physical actuation remain disabled pending the candler and real-egg validation. Camera scene-change capture is available as a research workflow; it requires an empty-box reference and a reachable camera. See [automatic camera setup](docs/AUTOMATIC_BOX_2026-10-14.md). Physical ESP32-CAM acceptance has not been performed.
 
+## Camera brightness and holder checks
+
+On the updated web and Android clients, use **Camera brightness** below the connected camera. Start at 100% and adjust between scans. The box saves the setting (70–130%). Reset restores 100%. Digital brightness applies to the preview and the selected images used for grading. Holder checks and frame selection still use the original frames. This setting cannot recover sensor detail lost to glare or darkness.
+
+Keep the candling lamp below the centered sample. Wait for **No egg detected** before placing the next sample. The webcam checks consecutive views of the lit aperture. A change in the scene alone can no longer start grading. A check of the central color, lighting, surface texture and outline can stop collection and discard a partial scan. **Object detected** means the camera could not verify an egg. **Balut not confirmed** means the sample does not show the expected pattern or the model could not match it. A saved Reject label keeps its original meaning.
+
+These checks are experimental. The shipped model has no chicken-egg or object class. The thresholds have been checked against synthetic scenes and the release fixture. The earlier study scores do not measure this update. Test real empty views, white objects, rolled rice, ordinary eggs and known balut across lighting levels. Record both false age grades and missed balut. Keep all angles of a physical sample together when splitting future training and evaluation data.
+
+The authenticated camera owner can send `POST /api/v1/box/brightness` with `{"brightness": 100}`. Use the matching API and clients together. Existing records and model artifacts are unchanged.
+
 ## What is real today
 
 - A fail-closed domain model that keeps recorded age, visual morphology, machine outcome, and human review separate.
