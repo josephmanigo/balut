@@ -1,13 +1,15 @@
 import hashlib
 import io
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from balut_api.main import create_app
-from balut_api.model_service import combine_views, sha256_file
+from balut_api.model_service import active_registry, combine_views, sha256_file
 from test_production import registry, settings_for
-from test_selective_gate import selective_registry, sharp_image
+from test_selective_gate import selective_registry
 
 
 def result(label):
@@ -43,9 +45,12 @@ def test_all_three_view_evidence_and_one_result_survive_retry_and_restart(tmp_pa
     path = selective_registry(tmp_path, registry)
     settings = settings_for(tmp_path, model_registry_path=path, model_registry_sha256=sha256_file(path))
     bodies = []
+    fixture = active_registry(Path(__file__).parents[3]).parent / "egg-grade/startup-fixture.jpg"
+    with Image.open(fixture) as image:
+        sample = image.resize((640, 480))
     for quality in (80, 90, 95):
         output = io.BytesIO()
-        sharp_image().save(output, "JPEG", quality=quality)
+        sample.save(output, "JPEG", quality=quality)
         bodies.append(output.getvalue())
     app = create_app(settings)
     with TestClient(app, base_url="http://127.0.0.1"):

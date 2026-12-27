@@ -37,7 +37,7 @@ from .simulator import build_simulated_ingest
 from .evidence import EvidenceStore
 from .http_guard import HttpGuard
 from .browser_auth import BrowserSessions, browser_auth_router
-from .model_service import ModelService, ModelBusyError, MULTIVIEW_POLICY, WEBCAM_ROTATION_KEY, WEBCAM_VIEW_SPACING
+from .model_service import ModelService, ModelBusyError, MULTIVIEW_POLICY, WEBCAM_ROTATION_KEY, WEBCAM_VIEW_SPACING, verified_box_scan
 from .automatic_box import AutomaticBox, box_router
 from .supabase_store import CloudStorageError, Supabase, SupabaseDatabase, SupabaseEvidence
 
@@ -71,12 +71,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if shutil.disk_usage(resolved_settings.evidence_path).free < 100 * 1024 * 1024:
             raise OSError("Insufficient evidence storage")
         result = models.predict_views(model_id, bodies) if multiview else models.predict(model_id, body)
-        # A different sample can enter during rotation. Even a two-view
-        # consensus must not create a scan if another view is unfamiliar.
-        if source == "iot_box":
-            views = result["multiView"]["views"] if multiview else [result]
-            if any("UNFAMILIAR_APPEARANCE" in view["recaptureReasons"] for view in views):
-                return None
+        if source == "iot_box" and not verified_box_scan(result, bodies):
+            return None
         if source:
             result = {**result, "captureSource": source}
         if source == "iot_box" and key.startswith("box-still-"):

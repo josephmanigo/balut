@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from .security import require_box_operator
-from .model_service import decode_jpeg
+from .model_service import decode_jpeg, has_candling_pattern
 
 MAX_IMAGE = 10 * 1024 * 1024
 CAMERA_FRAMING_VERSION = 2
@@ -71,6 +71,7 @@ def inspect_frame(body: bytes):
         w, h = image.size
         center = image.crop((w // 8, h // 8, w * 7 // 8, h * 7 // 8))
         samples = list(center.convert("L").resize((48, 48)).get_flattened_data())
+        blocked = screen_subject(center, samples, image)
         if max(w, h) <= 800 and len(body) <= 512 * 1024 and not image.info.get("exif"):
             preview = body
         else:
@@ -78,10 +79,10 @@ def inspect_frame(body: bytes):
             output = io.BytesIO()
             image.save(output, "JPEG", quality=90)
             preview = output.getvalue()
-        return samples, base64.b64encode(preview).decode("ascii"), screen_subject(center, samples)
+        return samples, base64.b64encode(preview).decode("ascii"), blocked
 
 
-def screen_subject(center, samples):
+def screen_subject(center, samples, image):
     """Screen the centered sample before collection. These cues cannot establish species."""
     rgb = center.resize((48, 48))
 
@@ -111,7 +112,9 @@ def screen_subject(center, samples):
         sides = [rgb.getpixel((x, 37)) for x in (10, 37)]
         if all(abs(g - base_green) < 12 and abs(r - base_red) < 12 for r, g, _ in sides):
             return "object_detected"
-        return None
+        # Keep checking even while a prior result is on screen. A fast swap
+        # can cover the lamp continuously without an intervening empty frame.
+        return None if has_candling_pattern(image) else "balut_unconfirmed"
 
     # For a uniformly lit sample, require a bounded outline narrowing towards the top.
     def width(y):
@@ -314,7 +317,7 @@ class AutomaticBox:
         bodies = [self.evidence.path_for(digest).read_bytes() for digest in hashes]
         result = await run_in_threadpool(self.predict, bodies if "imageHashes" in pending else bodies[0], pending["key"])
         if result is None:
-            # The sample failed the final familiarity check. Wait for removal
+            # The sample failed final verification. Wait for removal
             # without publishing a result or repeatedly recording the same scene.
             self.config.pop("pending", None)
             self.config.pop("resultId", None)
@@ -371,7 +374,7 @@ class AutomaticBox:
             presence = emeet_holder_presence(samples)
             empty, occupied = presence == "empty", presence in {"present", "obstructed"}
             if presence == "obstructed" and not blocked:
-                blocked = "balut_unconfirmed"
+                blocked = "object_detected"
             full_empty = False  # Require two exposed-lamp views before releasing the egg.
         else:
             reference = self.config["reference"]

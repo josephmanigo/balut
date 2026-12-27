@@ -14,6 +14,7 @@ const states: Record<string, [string, string, string, string]> = {
   checking_empty: ["Waiting for an empty view.", "Hinihintay ang bakanteng kuha.", "The camera has not matched the saved empty view. Remove the egg and keep your hands clear.", "Hindi pa tumutugma ang camera sa naka-save na bakanteng kuha. Alisin ang itlog at ilayo ang mga kamay."],
   waiting: ["Ready for an egg.", "Handa para sa itlog.", "Box is empty. Place one egg and keep your hands clear.", "Bakante ang kahon. Maglagay ng isang itlog at ilayo ang mga kamay."],
   scanning: ["Scanning…", "Nagsa-scan…", "", ""],
+  balut_unconfirmed: ["Scanning egg…", "Sinusuri ang itlog…", "", ""],
   rejected: ["Balut not confirmed.", "Hindi matiyak kung balut.", "Clear the holder before the next scan.", "Alisin ang laman bago muling mag-scan."],
   remove_egg: ["Result saved.", "Nai-save ang resulta.", "Remove the egg before placing the next one.", "Alisin ang itlog bago ilagay ang susunod."],
   recapture: ["Scan inconclusive.", "Hindi malinaw ang resulta ng scan.", "Check the lighting and camera guidance below before scanning this egg again.", "Suriin ang gabay sa ilaw at camera sa ibaba bago muling i-scan ang itlog."],
@@ -119,6 +120,7 @@ export function AutomaticBox({ locale, onSaved, active = true }: { locale: "en" 
   const scanning = ["object_detected", "balut_unconfirmed", "settling", "capturing_views", "analyzing"].includes(status?.state ?? "");
   const copy = webcamStream && status?.state === "offline"
     ? ["Live camera connected.", "Konektado ang live camera.", "Waiting for the scan service. Video continues while uploads reconnect.", "Hinihintay ang scan service. Tuloy ang video habang kumokonekta muli."]
+    : status?.state === "balut_unconfirmed" ? states.balut_unconfirmed
     : scanning ? states.scanning
     : status?.eggPresence === "unknown" && ["checking_empty", "needs_reference", "waiting"].includes(status.state)
     ? ["Checking the holder.", "Sinusuri ang lalagyan.", "Center the holder in the camera and keep the candling light on.", "Igitna ang lalagyan sa kamera at panatilihing bukas ang ilaw."]

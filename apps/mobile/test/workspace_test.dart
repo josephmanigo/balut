@@ -357,7 +357,7 @@ void main() {
       api.box = const BoxStatus(connected: true, state: 'balut_unconfirmed');
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
-      expect(find.text('Scanning…'), findsOneWidget);
+      expect(find.text('Scanning egg…'), findsOneWidget);
       expect(find.text('Balut not confirmed.'), findsNothing);
       expect(find.text('Latest saved result'), findsNothing);
       api.box = const BoxStatus(

@@ -100,7 +100,7 @@ class SavedBox(AutomaticBox):
                 and not self.config.get("referenceDeadline") and len(self.frames) == 3):
             observations = {emeet_holder_presence(frame) for frame in self.frames}
             if observations == {"obstructed"} or (observations == {"present"} and self.screen):
-                self.state = self.screen or "balut_unconfirmed"
+                self.state = self.screen or "object_detected"
             elif observations in ({"empty"}, {"present"}):
                 presence = observations.pop()
                 self.config.update(emeetHolder=True, enabled=not self.config.get("webcamPaused"), eggPresence=presence)
@@ -130,6 +130,8 @@ class SavedBox(AutomaticBox):
         if self.config.get("cameraKind") == "webcam":
             now = time.time()
             if now < self.config.get("webcamRetryAfter", 0):
+                if not self.config.get("webcamScanAttempts"):
+                    self.state = "balut_unconfirmed"
                 return
             views = self.config.get("webcamViews", [])
             spacing = WEBCAM_VIEW_SPACING if self.webcam_view_rank else .5

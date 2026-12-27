@@ -47,9 +47,11 @@ grading and physical actuation remain disabled pending the candler and real-egg 
 
 On the updated web and Android clients, use **Camera brightness** below the connected camera. Start at 100% and adjust between scans. The box saves the setting (70–130%). Reset restores 100%. Digital brightness applies to the preview and the selected images used for grading. Holder checks and frame selection still use the original frames. This setting cannot recover sensor detail lost to glare or darkness.
 
-Keep the candling lamp below the centered sample. Wait for **No egg detected** before placing the next sample. The scanner shows **Scanning…** while checking the holder and any unverified object. If it stays there, clear the holder, check the lighting and try again.
+Keep the candling lamp below the centered sample. Wait for **No egg detected** before placing the next sample. **Scanning…** appears while checking the holder or an object. **Scanning egg…** means an egg-like sample has not passed verification. No grade is saved in either state. If the message persists, clear the holder, check the light and try again.
 
-The webcam checks color, lighting, surface texture and outline. Before keeping a view, it also checks that the original frame matches the active model's training references. An unfamiliar frame cancels the partial scan. The automatic box checks the final brightness-adjusted views again. Any unfamiliar view prevents a result from entering history, even when two other views agree. A saved Reject label keeps its original meaning.
+The webcam checks color, lighting, texture and outline. It looks for a dark interior with variation across the shell above a warm, brighter base. The scanner checks the original camera frames and rechecks the selected brightness-adjusted views before saving. All three selected webcam views must independently support the same age. Each age estimate needs a cosine similarity of at least 0.93 to the model's training examples and a gap of at least 0.5 between its two leading scores. These limits are experimental. Neither score is a probability.
+
+This screen cannot verify an embryo or distinguish chicken from duck eggs. A developing chicken egg can resemble balut, and dim or poorly centered balut may stay ungraded.
 
 These checks are experimental. The shipped model has no chicken-egg or object class. The thresholds have been checked against synthetic scenes and the release fixture. The earlier study scores do not measure this update. Test real empty views, white objects, rolled rice, ordinary eggs and known balut across lighting levels. Record both false age grades and missed balut. Keep all angles of a physical sample together when splitting future training and evaluation data.
 

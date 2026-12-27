@@ -14,6 +14,11 @@ MULTIVIEW_POLICY = "three-timed-views-v1"
 WEBCAM_ROTATION_KEY = "box-webcam-rotation-"
 WEBCAM_VIEW_SPACING = 2.0  # About one third of a turn on the 10 RPM holder.
 
+# Additional conservative limits for automatic age estimates. Neither signal
+# measures species, and decision scores are not calibrated probabilities.
+MIN_BOX_AGE_COSINE = .93
+MIN_BOX_AGE_MARGIN = .5
+
 
 def active_registry(root: Path) -> Path:
     pointer = root / "deployment/active-release.txt"
@@ -84,6 +89,46 @@ def preprocess(body, config):
     values = np.asarray(image, dtype=np.float32) / 255.0
     values = (values - np.asarray(config["normalization_mean"], dtype=np.float32)) / np.asarray(config["normalization_std"], dtype=np.float32)
     return np.ascontiguousarray(values.transpose(2, 0, 1)[None])
+
+
+def has_candling_pattern(image):
+    """Look for a dark, uneven interior over a warm base in the centered holder."""
+    import numpy as np
+    from PIL import Image
+
+    rgb = np.asarray(image.resize((64, 64), Image.Resampling.BICUBIC), dtype=np.int16)
+    body = np.median(rgb[24:37, 28:36], axis=(0, 1))
+    red, green, blue = np.median(rgb[45:51, 28:36], axis=(0, 1))
+    # Stop above the exposed lamp. A clear shell can glow all the way through.
+    if red - green < 12 or red - blue < 8 or red - body[0] < 24 or body.max() > .65 * red:
+        return False
+    # Compare pixels across the interior at equal height. A smooth vertical
+    # lighting gradient alone must not count. Discard both extremes per row.
+    rows = np.sort(rgb[24:40, 26:38], axis=1)
+    variation = (rows[:, -2] - rows[:, 1]).max(axis=1)
+    return bool(np.count_nonzero(variation >= 6) >= 8)
+
+
+def strong_age_match(view):
+    return (view.get("nearestTrainingCosine", 0) >= MIN_BOX_AGE_COSINE
+            and view.get("decisionMargin", 0) >= MIN_BOX_AGE_MARGIN)
+
+
+def verified_box_scan(result, bodies):
+    """Check final, brightness-adjusted camera views before recording a scan."""
+    views = result["multiView"]["views"] if "multiView" in result else [result]
+    if len(views) != len(bodies) or any("UNFAMILIAR_APPEARANCE" in v["recaptureReasons"] for v in views):
+        return False
+    label = result["sourcePrediction"]
+    if any(v["sourcePrediction"] in {"DAY_16", "DAY_18"} for v in views):
+        # The generic consensus also accepts two of three. Here all views must
+        # be independently accepted and support the same age.
+        if not label or any(v["sourcePrediction"] != label or v["recaptureRequested"]
+                            or not strong_age_match(v) for v in views):
+            return False
+        if len(views) > 1 and result["multiView"]["acceptedDistinctViews"] != 3:
+            return False
+    return all(has_candling_pattern(decode_jpeg(body)) for body in bodies)
 
 
 class ModelBusyError(RuntimeError):
@@ -271,7 +316,10 @@ class ModelService:
         from .selective_gate import image_quality
         model = self.models.get(self.analysis_model_id)
         policy = (model.get("camera") or model)["policy"] if model else None
+        image = decode_jpeg(body)
         if policy is not None:
+            if not has_candling_pattern(image):
+                return None
             # A covered lamp alone does not identify an egg. Check the raw view
             # against the active model's own references before saving any image.
             try:
@@ -280,7 +328,8 @@ class ModelService:
                 return None
             if "UNFAMILIAR_APPEARANCE" in check["recaptureReasons"]:
                 return None
-        image = decode_jpeg(body)
+            if check["sourcePrediction"] in {"DAY_16", "DAY_18"} and not strong_age_match(check):
+                return None
         usable = policy is None or not image_quality(image, policy)[1]
         # The center of this candling rig contains the shell. Exclude the exposed lamp below it.
         red = np.asarray(image.resize((64, 36), Image.Resampling.BICUBIC))[12:26, 27:37, 0]

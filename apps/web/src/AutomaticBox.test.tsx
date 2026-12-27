@@ -125,7 +125,7 @@ describe("automatic camera capture", () => {
     expect(screen.queryByText("Image too blurry · check camera focus, then replace the egg.")).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Day 16" })).not.toBeInTheDocument();
   });
-  it.each(["object_detected", "balut_unconfirmed", "settling", "capturing_views", "analyzing"])("only says scanning for %s", async state => {
+  it.each(["object_detected", "settling", "capturing_views", "analyzing"])("only says scanning for %s", async state => {
     vi.mocked(boxRequest).mockResolvedValue({ ...blank, connected: true, state, eggPresence: "unknown", result: prediction });
     const saved = vi.fn();
     render(<AutomaticBox locale="en" onSaved={saved} />);
@@ -135,6 +135,16 @@ describe("automatic camera capture", () => {
     expect(screen.queryByText("Egg detected")).not.toBeInTheDocument();
     expect(screen.queryByText("Day 16")).not.toBeInTheDocument();
   });
+  it.each([["en", "Scanning egg…"], ["fil", "Sinusuri ang itlog…"]] as const)(
+    "keeps an unverified egg scanning without a grade in %s", async (locale, message) => {
+      const saved = vi.fn();
+      vi.mocked(boxRequest).mockResolvedValue({ ...blank, connected: true, state: "balut_unconfirmed",
+        eggPresence: "unknown", result: prediction });
+      render(<AutomaticBox locale={locale} onSaved={saved} />);
+      expect(await screen.findByRole("heading", { name: message })).toBeInTheDocument();
+      expect(screen.getByRole("status").textContent).toBe(message);
+      expect(saved).not.toHaveBeenCalled();
+    });
   it("previews camera brightness immediately, saves it once and resets to 100%", async () => {
     vi.useFakeTimers();
     try {

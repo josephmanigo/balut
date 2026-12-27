@@ -155,8 +155,11 @@ class _AutomaticBoxPageState extends State<AutomaticBoxPage>
             ),
           )
         : switch (rejected ? 'rejected' : status?.state) {
+            'balut_unconfirmed' => (
+              t('Scanning egg…', 'Sinusuri ang itlog…'),
+              '',
+            ),
             'object_detected' ||
-            'balut_unconfirmed' ||
             'settling' ||
             'analyzing' ||
             'capturing_views' => (t('Scanning…', 'Nagsa-scan…'), ''),
