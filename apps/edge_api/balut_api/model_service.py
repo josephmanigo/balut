@@ -271,6 +271,15 @@ class ModelService:
         from .selective_gate import image_quality
         model = self.models.get(self.analysis_model_id)
         policy = (model.get("camera") or model)["policy"] if model else None
+        if policy is not None:
+            # A covered lamp alone does not identify an egg. Check the raw view
+            # against the active model's own references before saving any image.
+            try:
+                check = self._predict(self.analysis_model_id, body, camera=True)
+            except ModelBusyError:
+                return None
+            if "UNFAMILIAR_APPEARANCE" in check["recaptureReasons"]:
+                return None
         image = decode_jpeg(body)
         usable = policy is None or not image_quality(image, policy)[1]
         # The center of this candling rig contains the shell. Exclude the exposed lamp below it.

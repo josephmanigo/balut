@@ -6,7 +6,9 @@ def box_display_code(box):
         return "OFFLINE"
     if box.state in {"needs_reference", "calibrating"}:
         return "CALIBRATE"
-    if box.config.get("stationaryRequested") or box.state in {"settling", "analyzing", "capturing_views"}:
+    if box.config.get("stationaryRequested") or box.state in {
+        "settling", "analyzing", "capturing_views", "object_detected", "balut_unconfirmed",
+    }:
         return "CAPTURING"
     if box.state in {"waiting", "checking_empty"}:
         return "WAITING"

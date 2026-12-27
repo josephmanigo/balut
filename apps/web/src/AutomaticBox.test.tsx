@@ -125,13 +125,13 @@ describe("automatic camera capture", () => {
     expect(screen.queryByText("Image too blurry · check camera focus, then replace the egg.")).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Day 16" })).not.toBeInTheDocument();
   });
-  it.each([
-    ["object_detected", "Object detected."],
-    ["balut_unconfirmed", "Balut not confirmed."],
-  ])("withholds the old result and egg badge for %s", async (state, heading) => {
+  it.each(["object_detected", "balut_unconfirmed", "settling", "capturing_views", "analyzing"])("only says scanning for %s", async state => {
     vi.mocked(boxRequest).mockResolvedValue({ ...blank, connected: true, state, eggPresence: "unknown", result: prediction });
-    render(<AutomaticBox locale="en" onSaved={() => {}} />);
-    expect(await screen.findByRole("heading", { name: heading })).toBeInTheDocument();
+    const saved = vi.fn();
+    render(<AutomaticBox locale="en" onSaved={saved} />);
+    expect(await screen.findByRole("heading", { name: "Scanning…" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/^Scanning…$/);
+    expect(saved).not.toHaveBeenCalled();
     expect(screen.queryByText("Egg detected")).not.toBeInTheDocument();
     expect(screen.queryByText("Day 16")).not.toBeInTheDocument();
   });
@@ -163,7 +163,7 @@ describe("automatic camera capture", () => {
     vi.mocked(boxRequest).mockResolvedValue({ ...blank, cloudCapture: true, calibrated: true, connected: true,
       enabled: true, state: "capturing_views", capturedViews: 2, targetViews: 3 });
     render(<AutomaticBox locale="en" onSaved={() => {}} />);
-    expect(await screen.findByRole("heading", { name: "Checking the sample." })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Scanning…" })).toBeInTheDocument();
     expect(screen.queryByText("Egg detected")).not.toBeInTheDocument();
     expect(screen.queryByText(/Views captured|three views|Leave the egg rotating/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /capture|analyze|start/i })).not.toBeInTheDocument();
@@ -174,8 +174,7 @@ describe("automatic camera capture", () => {
         sourcePrediction: null, analysisOutcome: "RECAPTURE_REQUIRED", recaptureRequested: true,
         recaptureReasons: ["UNFAMILIAR_APPEARANCE"] } });
     render(<AutomaticBox locale="en" onSaved={() => {}} />);
-    await screen.findByRole("heading", { name: "Checking more live frames." });
-    expect(screen.getByText("Leave the sample in place while the camera checks another angle.")).toBeInTheDocument();
+    await screen.findByRole("heading", { name: "Scanning…" });
     expect(screen.queryByRole("heading", { name: "Unable to classify" })).not.toBeInTheDocument();
     expect(screen.queryByText("Another image needed")).not.toBeInTheDocument();
     expect(screen.queryByText("Latest saved result")).not.toBeInTheDocument();
@@ -320,7 +319,7 @@ describe("automatic camera capture", () => {
       vi.mocked(boxRequest).mockResolvedValue(current);
       render(<AutomaticBox locale="en" onSaved={() => {}} />);
       await act(async () => { await Promise.resolve(); });
-      expect(screen.getByText("Egg detected")).toBeInTheDocument();
+      expect(screen.queryByText("Egg detected")).not.toBeInTheDocument();
       expect(screen.getByText("Latest saved result")).toBeInTheDocument();
       vi.mocked(boxRequest).mockResolvedValue({ ...current, state: "waiting", eggPresence: "empty" });
       await act(async () => { await vi.advanceTimersByTimeAsync(1500); });

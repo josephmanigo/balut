@@ -140,6 +140,68 @@ def test_white_object_at_startup_cannot_be_saved_as_empty_or_complete_a_partial_
     assert send(holder_sample("rice", 0))["result"] is None
 
 
+def test_unknown_view_cancels_partial_scan_and_allows_a_fresh_sample(tmp_path, shared, monkeypatch):
+    local, predictions = make_box(tmp_path)
+    now = [time.time()]
+    monkeypatch.setattr("balut_api.serverless_box.time.time", lambda: now[0])
+    rank = [True, 1.0]
+    worker = ServerlessBox(local.database, local.evidence, local.predict, Supabase(URL, SECRET), lambda _: rank)
+
+    def send(occupied, i):
+        now[0] += 2.2
+        worker.receive_frame(lit_holder_frame(occupied, i), f"webcam-{SESSION}-{i}", "browser-" + SESSION)
+        return worker.status()
+
+    for i in range(1, 5):
+        send(False, i)
+    send(True, 5)
+    status = send(True, 6)
+    assert status["state"] == "capturing_views" and status["eggPresence"] == "unknown"
+    rank = None
+    for i in range(7, 15):
+        result = send(True, i)
+        assert result["state"] == "balut_unconfirmed" and result["eggPresence"] == "unknown"
+        assert result["result"] is None and not predictions
+        assert not shared["camera"]["config"].get("webcamViews")
+    send(False, 15)
+    assert send(False, 16)["state"] == "waiting"
+    rank = [True, 1.0]
+    for i in range(17, 29):
+        status = send(True, i)
+    assert status["state"] == "remove_egg" and len(predictions) == 1
+
+
+def test_unfamiliar_final_view_prevents_history_even_when_two_agree(tmp_path, monkeypatch):
+    from test_production import operator_headers
+
+    now = [time.time()]
+    monkeypatch.setattr("balut_api.serverless_box.time.time", lambda: now[0])
+    settings = settings_for(tmp_path, local_browser_webcam=True)
+    calls = []
+    with TestClient(create_app(settings), base_url="http://127.0.0.1") as client:
+        service = client.app.state.model_service
+        service.analysis_model_id = "egg-grade"
+
+        def mixed_views(model, bodies):
+            calls.append(model)
+            return {"sourcePrediction": "DAY_16", "multiView": {"views": [
+                {"recaptureReasons": []}, {"recaptureReasons": []},
+                {"recaptureReasons": ["UNFAMILIAR_APPEARANCE"]}]}}
+
+        monkeypatch.setattr(service, "predict_views", mixed_views)
+        for i in range(1, 21):
+            now[0] += 2.1
+            headers = {**operator_headers(f"webcam-{SESSION}-{i}"), "X-Balut-Camera-Session": SESSION}
+            frame = client.post("/api/v1/box/frame", content=lit_holder_frame(5 <= i <= 18, i), headers=headers)
+            assert frame.status_code == 200
+            status = client.get("/api/v1/box/status?preview=false", headers=headers).json()
+            assert status["result"] is None and status["eggPresence"] != "present"
+            if 12 <= i <= 18:
+                assert status["state"] == "balut_unconfirmed"
+        assert calls == ["egg-grade"] and status["state"] == "waiting"
+        assert client.get("/api/v1/model-predictions?limit=50", headers=headers).json()["items"] == []
+
+
 def test_active_emeet_fixture_passes_screen_and_model_at_default_brightness():
     from balut_api.automatic_box import emeet_holder_presence, inspect_frame
     from balut_api.model_service import active_registry
@@ -152,6 +214,13 @@ def test_active_emeet_fixture_passes_screen_and_model_at_default_brightness():
         pytest.skip("Assemble the active model to test inference")
     service = ModelService()
     service.load(path, None)
+    assert service.webcam_view_rank(sample) is not None
+    # A smooth warm oval covers the lamp and clears the color/shape checks.
+    # It must still match the camera model before entering a scan.
+    mimic = lit_holder_frame(True, 11)
+    samples, _, blocked = inspect_frame(mimic)
+    assert blocked is None and emeet_holder_presence(samples) == "present"
+    assert service.webcam_view_rank(mimic) is None
     assert service.predict(entry["id"], sample)["sourcePrediction"] == entry["expected_prediction"]
 
 

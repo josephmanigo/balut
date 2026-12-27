@@ -313,6 +313,15 @@ class AutomaticBox:
             raise ValueError("Pending capture evidence is unavailable.")
         bodies = [self.evidence.path_for(digest).read_bytes() for digest in hashes]
         result = await run_in_threadpool(self.predict, bodies if "imageHashes" in pending else bodies[0], pending["key"])
+        if result is None:
+            # The sample failed the final familiarity check. Wait for removal
+            # without publishing a result or repeatedly recording the same scene.
+            self.config.pop("pending", None)
+            self.config.pop("resultId", None)
+            self.config.update(latched=True, awaitingEmpty=True, eggPresence="unknown")
+            self.state, self.result = "balut_unconfirmed", None
+            self.save()
+            return
         self.config.update(resultId=result["predictionId"], latched=True)
         self.config.pop("pending", None)
         self.result = result
@@ -394,6 +403,8 @@ class AutomaticBox:
                 self.save()
             elif webcam and not occupied:
                 self.state = "checking_empty"
+            elif occupied and self.config.get("latched") and self.config.get("awaitingEmpty") and self.result is None:
+                self.state = "balut_unconfirmed"
             return
         self.occupied_frames = self.occupied_frames + 1 if occupied else 0
         if webcam and self.empty_frames == 1:

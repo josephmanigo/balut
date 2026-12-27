@@ -18,7 +18,7 @@ static U8G2_SH1106_128X64_NONAME_F_HW_I2C oled(U8G2_R0, U8X8_PIN_NONE, 26, 25);
 static QueueHandle_t lcdQueue;
 static std::atomic<bool> lcdReady{false};
 static const char *LCD_CODES[] = {"UNCLASSIFIED", "DAY_16", "DAY_18", "REJECT", "WAITING", "CAPTURING", "OFFLINE", "CALIBRATE"};
-static const char *LCD_TEXT[] = {"Unclassified", "Day 16", "Day 18", "Reject", "Place egg", "Analyzing...", "Offline", "Save empty view"};
+static const char *LCD_TEXT[] = {"Unclassified", "Day 16", "Day 18", "Reject", "Place egg", "Scanning...", "Offline", "Save empty view"};
 static std::atomic<uint8_t> displayed{0};
 
 static bool oledResponds(uint8_t address) {

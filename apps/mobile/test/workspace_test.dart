@@ -346,7 +346,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Object detected.'), findsOneWidget);
+      expect(find.text('Scanning…'), findsOneWidget);
+      expect(find.text('Object detected.'), findsNothing);
       expect(tester.widget<Slider>(find.byType(Slider)).value, 125);
       await tester.ensureVisible(find.text('Reset'));
       await tester.tap(find.text('Reset'));
@@ -356,7 +357,8 @@ void main() {
       api.box = const BoxStatus(connected: true, state: 'balut_unconfirmed');
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
-      expect(find.text('Balut not confirmed.'), findsOneWidget);
+      expect(find.text('Scanning…'), findsOneWidget);
+      expect(find.text('Balut not confirmed.'), findsNothing);
       expect(find.text('Latest saved result'), findsNothing);
       api.box = const BoxStatus(
         connected: true,

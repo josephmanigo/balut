@@ -71,6 +71,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if shutil.disk_usage(resolved_settings.evidence_path).free < 100 * 1024 * 1024:
             raise OSError("Insufficient evidence storage")
         result = models.predict_views(model_id, bodies) if multiview else models.predict(model_id, body)
+        # A different sample can enter during rotation. Even a two-view
+        # consensus must not create a scan if another view is unfamiliar.
+        if source == "iot_box":
+            views = result["multiView"]["views"] if multiview else [result]
+            if any("UNFAMILIAR_APPEARANCE" in view["recaptureReasons"] for view in views):
+                return None
         if source:
             result = {**result, "captureSource": source}
         if source == "iot_box" and key.startswith("box-still-"):

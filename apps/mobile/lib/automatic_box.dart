@@ -65,7 +65,9 @@ class _AutomaticBoxPageState extends State<AutomaticBoxPage>
       _status = value;
       _unreachable = false;
     });
-    if (value.result != null && value.result!.id != _lastId) {
+    if (value.result != null &&
+        const ['remove_egg', 'recapture'].contains(value.state) &&
+        value.result!.id != _lastId) {
       _lastId = value.result!.id;
       widget.onSaved();
       if (widget.active) {
@@ -152,19 +154,17 @@ class _AutomaticBoxPageState extends State<AutomaticBoxPage>
               'Suriin ang EggGrade IoT server. Kokonekta muli.',
             ),
           )
-        : switch (rejected ? 'balut_unconfirmed' : status?.state) {
-            'object_detected' => (
-              t('Object detected.', 'May nakitang bagay.'),
-              t(
-                'The scanner could not verify an egg. Remove the object and place one balut in the holder.',
-                'Hindi matiyak kung itlog ang nasa lalagyan. Alisin ang bagay at maglagay ng isang balut.',
-              ),
-            ),
-            'balut_unconfirmed' => (
+        : switch (rejected ? 'rejected' : status?.state) {
+            'object_detected' ||
+            'balut_unconfirmed' ||
+            'settling' ||
+            'analyzing' ||
+            'capturing_views' => (t('Scanning…', 'Nagsa-scan…'), ''),
+            'rejected' => (
               t('Balut not confirmed.', 'Hindi matiyak kung balut.'),
               t(
-                'Remove the sample. Check that you are using a developing duck egg.',
-                'Alisin ang sampol. Tiyaking itlog ng pato na may nabubuong sisiw ang gagamitin.',
+                'Clear the holder before the next scan.',
+                'Alisin ang laman bago muling mag-scan.',
               ),
             ),
             'waiting' when status?.eggPresence == 'empty' => (
@@ -193,27 +193,6 @@ class _AutomaticBoxPageState extends State<AutomaticBoxPage>
               t(
                 'Box is empty. Place one egg and keep your hands clear.',
                 'Bakante ang kahon. Maglagay ng isang itlog at ilayo ang mga kamay.',
-              ),
-            ),
-            'settling' => (
-              t('Checking the sample.', 'Sinusuri ang sampol.'),
-              t(
-                'Keep your hands clear of the holder.',
-                'Ilayo ang mga kamay sa lalagyan.',
-              ),
-            ),
-            'analyzing' => (
-              t('Analyzing the sample.', 'Sinusuri ang sampol.'),
-              t(
-                'Your result saves automatically.',
-                'Awtomatikong mase-save ang resulta.',
-              ),
-            ),
-            'capturing_views' => (
-              t('Checking the sample.', 'Sinusuri ang sampol.'),
-              t(
-                'Keep your hands clear until the result appears.',
-                'Ilayo ang mga kamay hanggang lumabas ang resulta.',
               ),
             ),
             'remove_egg' => (
@@ -422,8 +401,7 @@ class _AutomaticBoxPageState extends State<AutomaticBoxPage>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(heading, style: theme.textTheme.headlineMedium),
-              const SizedBox(height: 16),
-              Text(hint),
+              if (hint.isNotEmpty) ...[const SizedBox(height: 16), Text(hint)],
             ],
           ),
         ),

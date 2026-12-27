@@ -143,6 +143,11 @@ class SavedBox(AutomaticBox):
             current = {"hash": digest, "at": now}
             if self.webcam_view_rank:
                 current["rank"] = await run_in_threadpool(self.webcam_view_rank, body)
+                if current["rank"] is None:
+                    self.config.pop("webcamViews", None)
+                    self.config.update(eggPresence="unknown", webcamRetryAfter=now + WEBCAM_VIEW_SPACING)
+                    self.state = "balut_unconfirmed"
+                    return
             if not self.webcam_view_rank or len(views) % 2 == 0 or current["rank"] > views[-1]["rank"]:
                 await run_in_threadpool(self.evidence.store_jpeg, body, digest)
             views.append(current)
@@ -183,7 +188,11 @@ class SavedBox(AutomaticBox):
         result = super().status()
         result["cloudCapture"] = True
         if self.config.get("cameraKind") == "webcam" and self.connected:
-            result["eggPresence"] = self.config.get("eggPresence", "unknown") if self.config.get("enabled") else "unknown"
+            presence = self.config.get("eggPresence", "unknown") if self.config.get("enabled") else "unknown"
+            if presence == "present" and (self.state != "remove_egg" or not self.result
+                    or self.result.get("sourcePrediction") not in {"DAY_16", "DAY_18"}):
+                presence = "unknown"
+            result["eggPresence"] = presence
         if self.config.get("stationaryCapture") or self.config.get("cameraKind") == "webcam":
             result["targetViews"] = 3
         if self.config.get("webcamViews") and self.connected and self.config.get("enabled"):
@@ -210,7 +219,7 @@ class SavedBox(AutomaticBox):
         self.save()
         try:
             await super().finish_pending()
-            if self.config.get("cameraKind") == "webcam" and self.result["recaptureRequested"]:
+            if self.config.get("cameraKind") == "webcam" and self.result and self.result["recaptureRequested"]:
                 attempts = self.config.get("webcamScanAttempts", 0) + 1
                 self.config["webcamScanAttempts"] = attempts
                 # Bound repeated inference on one egg; never weaken the model's acceptance gates.

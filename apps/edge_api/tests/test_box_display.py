@@ -32,6 +32,7 @@ def test_uncertain_or_old_results_never_show_a_classification(change):
 
 @pytest.mark.parametrize("state,expected", [("waiting", "WAITING"), ("checking_empty", "WAITING"),
                                           ("settling", "CAPTURING"), ("analyzing", "CAPTURING"),
+                                          ("object_detected", "CAPTURING"), ("balut_unconfirmed", "CAPTURING"),
                                           ("needs_reference", "CALIBRATE"), ("calibrating", "CALIBRATE"),
                                           ("recapture", "UNCLASSIFIED"), ("paused", "UNCLASSIFIED")])
 def test_box_state_replaces_previous_egg_label(state, expected):
